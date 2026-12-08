@@ -1,0 +1,3 @@
+player,status,expires,note
+# Add breaking news the ESPN feed doesn't have yet. status: out / doubtful / questionable / probable / available, or a 0-1 probability.
+# expires: YYYY-MM-DD (row is ignored after that date). Or use:  python nba.py override "Player Name" out --note "per Shams"

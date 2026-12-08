@@ -1,0 +1,39 @@
+Out-of-sample: 2026-27 season, Nov 1 - Dec 6 (settings tuned on 2025-26).
+
+[A] No injury info (recent rotation assumed healthy)
+Games: 248  (with DraftKings line: 248)
+Margin MAE   model 10.44  vs  market 10.39   (lower is better)
+Model bias -0.27 pts | residual SD 13.46 | Brier 0.210
+Total MAE    model 14.76  vs  market 14.02  (model bias -0.92)
+Info beyond market: coef on (model - market) = 0.13 +/- 0.29  (0 = no extra info, 1 = model fully right)
+ATS vs closing spread (need 52.4% to beat -110):
+   edge >= 0 pts: 128-120  (51.6%)
+   edge >= 1 pts: 93-84  (52.5%)
+   edge >= 2 pts: 62-54  (53.4%)
+   edge >= 3 pts: 32-26  (55.2%)
+   edge >= 4 pts: 18-18  (50.0%)
+Totals vs closing total:
+   edge >= 0 pts: 118-130  (47.6%)
+   edge >= 2 pts: 63-75  (45.7%)
+   edge >= 4 pts: 33-32  (50.8%)
+   edge >= 6 pts: 16-13  (55.2%)
+Opening line -> close: when model disagrees with the OPEN by 2+, the line moves +1.08 pts toward the model (n=110); know-nothing baseline +0.62 (n=213)
+
+[B] Actual lineups known (what a perfect injury feed gives you by tip)
+Games: 248  (with DraftKings line: 248)
+Margin MAE   model 10.49  vs  market 10.39   (lower is better)
+Model bias -0.20 pts | residual SD 13.35 | Brier 0.210
+Total MAE    model 14.38  vs  market 14.02  (model bias -0.94)
+Info beyond market: coef on (model - market) = 0.26 +/- 0.33  (0 = no extra info, 1 = model fully right)
+ATS vs closing spread (need 52.4% to beat -110):
+   edge >= 0 pts: 122-126  (49.2%)
+   edge >= 1 pts: 90-94  (48.9%)
+   edge >= 2 pts: 57-53  (51.8%)
+   edge >= 3 pts: 36-25  (59.0%)
+   edge >= 4 pts: 14-11  (56.0%)
+Totals vs closing total:
+   edge >= 0 pts: 128-120  (51.6%)
+   edge >= 2 pts: 69-70  (49.6%)
+   edge >= 4 pts: 30-29  (50.8%)
+   edge >= 6 pts: 12-11  (52.2%)
+Opening line -> close: when model disagrees with the OPEN by 2+, the line moves +1.83 pts toward the model (n=126); know-nothing baseline +0.62 (n=213)

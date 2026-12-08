@@ -1,0 +1,678 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NBA Model vs Market</title>
+<meta name="claude:search" content="A basketball betting model website that compares its own NBA predictions with DraftKings lines. It shows the season record against the spread and moneyline with a running units chart, a board of upcoming games with model and market lines and injury news, a matchup lab for any two teams with player toggles, and team and player ratings. Clean white pages with a maple court-colored header, like a sportsbook odds board and a bettor's ledger.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a bettor's ledger and a sportsbook board, calm like a newspaper graphics desk
+   IDEA the odds board and the season P&L ledger, under a maple-court band
+   PICTURE the season units curve (spread vs moneyline) beside tonight's board; the lab's result drawn large
+   COLOUR white ground, black ink, maple #e2bb88 band (walnut at night), series blue/orange, green/red only for won/lost
+   TYPE Big Shoulders Display for headings and the lab result + Inter for text and tabular figures
+   LAYOUT laptop: finding, KPIs and chart (2/3) beside tonight's games (1/3); phone: stacked title, chart, board */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121110);--ink:light-dark(#141414,#edebe8);--mute:light-dark(#5e5a55,#a6a29c);--line:light-dark(#e7e2db,#2d2a26);--panel:light-dark(#f7f4ef,#1b1917);--wood:light-dark(#e2bb88,#3b2b1d);--woodink:light-dark(#1c140c,#f4e7d6);--s1:light-dark(#257de0,#338ced);--s2:light-dark(#f47230,#e76624);--up:light-dark(#00700f,#53c556);--down:light-dark(#c1272d,#f06a6a);--hi:light-dark(#fff0d1,#3a2c16)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:70px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2,h3,.disp{font-family:"Big Shoulders Display",Impact,"Arial Narrow",sans-serif;font-weight:800;line-height:1.05;letter-spacing:-.01em;text-wrap:balance;margin:0}
+h2{font-size:clamp(32px,3.6vw,44px)}h3{font-size:22px}
+.sub{color:var(--mute);margin:8px 0 20px;max-width:72ch}
+.num,td,th{font-variant-numeric:tabular-nums}
+.scroll{overflow-x:auto}
+button,select,input{font:inherit;color:inherit}
+.up{color:var(--up)}.down{color:var(--down)}.muted{color:var(--mute)}.nw{white-space:nowrap}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{position:sticky;top:0;z-index:20;background:var(--wood);color:var(--woodink);padding:10px max(5vw,16px)}
+.tophead{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 24px}
+.brand{font-size:28px}.brand span{font-weight:700;opacity:.7}
+.stamp{font-size:13px;opacity:.85}
+.top nav{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none}
+.top nav a{flex:none;color:inherit;text-decoration:none;font-weight:600;font-size:15px;padding:10px 12px;border-radius:8px;white-space:nowrap}
+@media(max-width:700px){.top{position:static}.top nav{width:100%;margin:0 -12px}.brand{font-size:26px}}
+.top nav a:hover,.top nav a:focus-visible{background:color-mix(in srgb,var(--woodink) 12%,transparent);outline:none}
+</style>
+<header class="top">
+  <div class="wrap tophead">
+    <div><div class="brand disp">NBA Model <span>vs.</span> Market</div><div class="stamp" id="stamp">Loading…</div></div>
+    <nav aria-label="Sections"><a href="#season">Season</a><a href="#upcoming">Upcoming</a><a href="#results">Every game</a><a href="#lab">Matchup lab</a><a href="#ratings">Ratings</a></nav>
+  </div>
+</header>
+
+<style>
+#finding{font-size:clamp(32px,4.2vw,50px);max-width:28ch}
+.ctl{display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center;margin:18px 0 22px}
+.ctl .lbl{font-size:14px;color:var(--mute);margin-right:8px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;padding:3px;background:var(--panel);flex-wrap:wrap}
+.seg button{border:0;background:none;min-height:42px;min-width:44px;padding:0 12px;border-radius:7px;font-size:14px;font-weight:600;cursor:pointer;color:var(--mute)}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.seg button:focus-visible,.btn:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--s1);outline-offset:2px}
+.first{display:grid;gap:28px}
+@media(min-width:980px){.first{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(9.5em,1fr));gap:12px;margin-bottom:16px}
+.kpi{border-top:3px solid var(--ink);padding:10px 2px 4px}
+.kpi .k{font-size:14px;color:var(--mute);font-weight:600}
+.kpi .v{font-size:clamp(28px,3vw,36px);font-weight:700;letter-spacing:-.02em;line-height:1.15;white-space:nowrap}
+.kpi .s{font-size:13.5px;color:var(--mute)}
+.card{border:1px solid var(--line);border-radius:12px;padding:14px 16px;background:var(--bg)}
+.legend{display:flex;gap:18px;flex-wrap:wrap;font-size:14px;align-items:center}
+.legend i{display:inline-block;width:18px;height:2px;border-radius:2px;margin-right:6px;vertical-align:middle}
+.fig{position:relative;min-height:320px;margin-top:6px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+svg text{font:13px Inter,system-ui,sans-serif;fill:var(--mute);paint-order:stroke;stroke:var(--bg);stroke-width:4px}
+svg text.end{fill:var(--ink);font-weight:600}
+.tip{position:absolute;pointer-events:none;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:13px;box-shadow:0 4px 14px rgba(0,0,0,.12);min-width:170px;z-index:5}
+.tip b{font-size:15px}.tip .row{display:flex;align-items:center;gap:8px;white-space:nowrap}.tip .row i{width:14px;height:2px;display:inline-block}
+.tonight h3{font-size:24px;margin-bottom:8px}
+.tg{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:2px 12px;padding:11px 0;border-bottom:1px solid var(--line);align-items:baseline}
+.tg .tm{font-size:13px;color:var(--mute);white-space:nowrap}.tg .mu{font-weight:700}.tg .ln{font-size:14px;text-align:right;white-space:nowrap}
+.tg .lean{grid-column:2/4;font-size:13.5px}
+.chip{display:inline-block;padding:1px 8px;border-radius:999px;background:var(--panel);border:1px solid var(--line);font-size:13px;font-weight:600;white-space:nowrap}
+.chip.hot{background:var(--hi);border-color:color-mix(in srgb,var(--s2) 45%,var(--line))}
+.more{display:inline-block;margin-top:12px;font-weight:600;color:var(--ink)}
+</style>
+<section id="season" class="band">
+  <div class="wrap">
+    <h1 id="finding">Season record</h1>
+    <p class="sub" id="findingSub"></p>
+    <div class="ctl" id="ctlTop"></div>
+    <div class="first">
+      <div>
+        <div class="kpis" id="kpis"></div>
+        <div class="card">
+          <div class="legend" id="legend"><span><i style="background:var(--s1)"></i>Spread bets</span><span><i style="background:var(--s2)"></i>Moneyline bets</span><span class="muted">Running total in units (1 unit per bet)</span></div>
+          <div class="fig" id="fig"><svg id="chart" role="img" aria-label="Running units won or lost this season for spread and moneyline bets"></svg><div class="tip" id="tip" hidden></div></div>
+        </div>
+      </div>
+      <aside class="tonight">
+        <h3 id="tonightTitle">Tonight</h3>
+        <div id="tonight"></div>
+        <a class="more" href="#upcoming">All upcoming games →</a>
+      </aside>
+    </div>
+  </div>
+</section>
+
+<style>
+.alt{background:var(--panel)}
+.day{font-size:24px;margin:26px 0 10px}.day:first-child{margin-top:0}
+table{border-collapse:collapse;width:100%;font-size:14.5px}
+th{font-size:13px;color:var(--mute);font-weight:600;text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:10px;border-bottom:1px solid var(--line);vertical-align:top}
+td.r,th.r{text-align:right}
+.board{background:var(--bg);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.board td{vertical-align:middle;padding:10px 8px}.board th{padding:8px}
+.acts{display:flex;gap:6px;margin-top:6px}.acts .btn{min-height:34px;padding:0 10px;font-size:13px}
+.board .g{font-weight:700;white-space:nowrap}.board .rec{font-size:13px;color:var(--mute);font-weight:400}
+.two-l{display:block;white-space:nowrap}.two-l small{color:var(--mute);font-size:13px}
+.wpbar{display:flex;height:8px;border-radius:999px;overflow:hidden;background:var(--line);min-width:90px;margin-top:4px}
+.wpbar span{display:block;height:100%}
+.news{font-size:13px;color:var(--mute);min-width:170px;max-width:250px;white-space:normal}
+.news b{color:var(--ink);font-weight:600}
+.btn{border:1px solid var(--line);background:var(--bg);border-radius:9px;min-height:40px;padding:0 12px;font-size:14px;font-weight:600;cursor:pointer;white-space:nowrap}
+.btn:hover{border-color:var(--ink)}
+tr.mins td{background:var(--panel)}
+.mgrid{display:grid;gap:14px}
+@media(min-width:760px){.mgrid{grid-template-columns:1fr 1fr}}
+.mini td,.mini th{padding:4px 6px;font-size:13px}
+.empty{padding:18px;color:var(--mute)}
+@media(max-width:700px){.stack thead{display:none}.stack tr{display:grid;padding:10px 12px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;align-items:baseline;gap:14px;border:0;padding:4px 0}.stack td::before{content:attr(data-l);flex:none;color:var(--mute);font-size:13px;font-weight:600}.stack td>.cv{text-align:right}.stack td.news{max-width:none}.stack .acts{justify-content:flex-end}.stack tr.mins{display:block}.stack tr.mins td{display:block}.stack tr.mins td::before{content:none}.stack tr.mins td>.cv{text-align:left}}
+</style>
+<section id="upcoming" class="band alt">
+  <div class="wrap">
+    <h2>Upcoming games</h2>
+    <p class="sub">Model line next to the DraftKings line for the next seven days. Lean is the side the model prefers and by how many points. Lines usually post about a day ahead; injury news refreshes every update.</p>
+    <div id="board"></div>
+  </div>
+</section>
+
+<style>
+.buckets{display:grid;gap:18px;margin:4px 0 26px}
+@media(min-width:860px){.buckets{grid-template-columns:1fr 1fr}}
+.buckets table{background:var(--bg);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.buckets caption{text-align:left;font-weight:700;font-size:15px;padding:0 0 8px}
+.log{background:var(--bg);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.log td{white-space:nowrap}
+.tag{font-size:11.5px;font-weight:700;border:1px solid var(--line);border-radius:5px;padding:0 5px;margin-left:6px;color:var(--mute)}
+.res-w{color:var(--up);font-weight:700}.res-l{color:var(--down);font-weight:700}
+.pager{display:flex;align-items:center;gap:12px;justify-content:flex-end;margin-top:12px;font-size:14px}
+select,input[type=search]{min-height:42px;border:1px solid var(--line);border-radius:9px;background:var(--bg);padding:0 10px;font-size:16px}
+label.inl{display:inline-flex;align-items:center;gap:8px;font-size:14px;color:var(--mute)}
+</style>
+<section id="results" class="band">
+  <div class="wrap">
+    <h2>Every game this season</h2>
+    <p class="sub" id="resultsSub"></p>
+    <div class="ctl" id="ctlLog"></div>
+    <div class="buckets" id="buckets"></div>
+    <div class="ctl">
+      <label class="inl" for="fTeam">Team <select id="fTeam"><option value="">All teams</option></select></label>
+      <label class="inl" for="fShow">Show <select id="fShow"><option value="all">All games</option><option value="sp">Spread bets</option><option value="ml">Moneyline bets</option></select></label>
+    </div>
+    <div class="scroll"><table class="log stack" id="log"></table></div>
+    <div class="pager"><button class="btn" id="prev" type="button">Previous</button><span id="pageInfo"></span><button class="btn" id="next" type="button">Next</button></div>
+  </div>
+</section>
+
+<style>
+.labtop{display:grid;gap:22px;align-items:stretch}
+@media(min-width:900px){.labtop{grid-template-columns:minmax(0,1fr) minmax(0,1.25fr)}}
+.labctl{display:grid;gap:12px;align-content:start}
+.pick{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:10px;align-items:end}
+.pick label{display:grid;gap:4px;font-size:13px;color:var(--mute);font-weight:600}
+.pick select{width:100%}
+.res{background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:18px 20px;display:grid;gap:12px}
+.big{font-family:"Big Shoulders Display",Impact,sans-serif;font-weight:800;font-size:clamp(52px,7vw,84px);line-height:1;letter-spacing:-.02em}
+.resrow{display:grid;grid-template-columns:repeat(auto-fit,minmax(8.5em,1fr));gap:10px}
+.resrow div{font-size:13px;color:var(--mute)}.resrow b{display:block;font-size:20px;color:var(--ink);white-space:nowrap}
+.wpbig{display:flex;height:14px;border-radius:999px;overflow:hidden;background:var(--line)}
+.wpbig span{height:100%}
+.wplab{display:flex;justify-content:space-between;font-size:14px;font-weight:600}
+.rosters{display:grid;gap:18px;margin-top:22px}
+@media(min-width:900px){.rosters{grid-template-columns:1fr 1fr}}
+.ros{background:var(--bg);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.ros h3{padding:12px 14px 4px;font-size:22px}
+.ros table td{vertical-align:middle;padding:7px 10px}
+.pl{font-weight:600}.pl small{font-weight:400;color:var(--mute)}
+.st{font-size:12px;font-weight:700;padding:0 6px;border-radius:5px;margin-left:6px;background:var(--hi);white-space:nowrap}
+.tri{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.tri button{border:0;background:none;min-height:34px;min-width:40px;font-size:12.5px;font-weight:600;cursor:pointer;color:var(--mute);padding:0 8px}
+.tri button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.mbar{display:flex;align-items:center;gap:8px;min-width:120px}
+.mbar span{display:block;height:8px;border-radius:0 4px 4px 0;background:var(--s1)}
+.mbar em{font-style:normal;font-size:13px;width:2.4em;text-align:right}
+.mkt{font-size:14px;color:var(--mute)}
+@media(max-width:600px){.ros table{font-size:13px}.ros .od{display:none}}
+</style>
+<section id="lab" class="band alt">
+  <div class="wrap">
+    <h2>Matchup lab</h2>
+    <p class="sub">Pick any two teams and decide who plays. The model reruns instantly with the same minutes and injury logic as the daily predictions. "Auto" uses tonight's injury report.</p>
+    <div class="labtop">
+      <div class="labctl">
+        <div class="pick">
+          <label for="labA">Away team<select id="labA"></select></label>
+          <button class="btn" id="swap" type="button" aria-label="Swap home and away">⇄</button>
+          <label for="labH">Home team<select id="labH"></select></label>
+        </div>
+        <div><span class="lbl muted" style="font-size:14px;margin-right:8px">Venue</span><div class="seg" id="venue"><button type="button" data-v="home" aria-pressed="true">Home court</button><button type="button" data-v="neutral" aria-pressed="false">Neutral floor</button></div></div>
+        <div><button class="btn" id="labReset" type="button">Reset to injury report</button></div>
+        <p class="muted" style="font-size:13.5px;margin:0">Minutes follow the model: a sitting player's minutes go mostly to teammates at his position, then the rotation is scaled to 240.</p>
+      </div>
+      <div class="res" id="labRes" aria-live="polite"></div>
+    </div>
+    <div class="rosters"><div class="ros" id="rosA"></div><div class="ros" id="rosH"></div></div>
+  </div>
+</section>
+
+<style>
+.rt{display:grid;gap:26px}
+@media(min-width:960px){.rt{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.tb{display:grid;grid-template-columns:minmax(7.5em,auto) minmax(0,1fr) auto;gap:6px 12px;align-items:center;font-size:14px}
+.tb .nm{font-weight:600;white-space:nowrap}.tb .nm small{color:var(--mute);font-weight:400}
+.track{position:relative;height:16px}
+.track::before{content:"";position:absolute;left:50%;top:-3px;bottom:-3px;width:1px;background:var(--mute);opacity:.6}
+.track span{position:absolute;top:3px;height:10px;background:var(--s1)}
+.track span.neg{background:var(--s2)}
+.track i{position:absolute;top:0;width:2px;height:16px;background:var(--ink)}
+.tb .vv{white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums}
+.note{font-size:13.5px;color:var(--mute);margin:6px 0 14px}
+#psearch{width:100%;margin-bottom:10px}
+</style>
+<section id="ratings" class="band">
+  <div class="wrap">
+    <h2>Ratings</h2>
+    <p class="sub">Built from every lineup on the floor since 2024-25, recent games weighted most. Ratings are points per 100 possessions vs. an average player.</p>
+    <div class="rt">
+      <div>
+        <h3>Team strength</h3>
+        <p class="note">Points better or worse than an average team on a neutral floor, with tonight's injuries. The black tick is full strength.</p>
+        <div class="tb" id="teamBars"></div>
+      </div>
+      <div>
+        <h3>Top players</h3>
+        <p class="note">Off and Def add up to Net. A +5 player on the floor 36 minutes makes his team about 3.4 points per 100 better than an average player would.</p>
+        <input type="search" id="psearch" placeholder="Search players or teams" aria-label="Search players or teams">
+        <div class="scroll"><table id="ptable"></table></div>
+        <button class="btn" id="pmore" type="button" style="margin-top:10px">Show more</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+.foot{background:var(--wood);color:var(--woodink);font-size:14.5px}
+.foot .cols{display:grid;gap:20px}
+@media(min-width:860px){.foot .cols{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.foot h3{font-size:22px;margin-bottom:6px}.foot p{margin:0 0 8px;max-width:60ch}
+.foot code{font-size:13px;background:color-mix(in srgb,var(--woodink) 10%,transparent);padding:1px 5px;border-radius:5px}
+</style>
+<footer class="band foot">
+  <div class="wrap cols">
+    <div><h3>How it works</h3><p>ESPN play-by-play is split into stretches with the same ten players on the floor. A regression turns those into an offensive and defensive rating for every player. Each night the model projects minutes, hands missing players' minutes to teammates, weighs every injury scenario and compares the result with the market.</p></div>
+    <div><h3>The season record</h3><p>Every game gets one pre-game prediction. Games before the site went live are backfilled the honest way: ratings from earlier games only, using the players who actually suited up. Games marked <b>live</b> use the last prediction logged before tip-off. Spread bets are graded at −110 against the closing line; moneyline bets at the closing odds.</p></div>
+    <div><h3>Updating</h3><p>Run <code>python nba.py run</code> to add new games and rebuild this page, or let the included GitHub workflow rebuild it every 30 minutes. Data: ESPN public API; lines from <span id="prov">DraftKings</span> via ESPN. For research, not betting advice.</p></div>
+  </div>
+</footer>
+
+<script src="data.js"></script>
+<script>
+(function(){
+const D = window.NBA;
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+if (!D) { $('#finding').textContent = 'No data yet'; $('#findingSub').textContent = 'Run  python nba.py site  to build data.js next to this page.'; $('#stamp').textContent = ''; return; }
+
+/*ENGINE-START*/
+const POS = {PG:1, G:1.2, SG:1.4, GF:1.6, SF:1.8, F:2, PF:2.3, FC:2.5, C:3};
+const posv = p => POS[String(p || 'F').toUpperCase()] ?? 2;
+const sim = (a, b) => Math.exp(-1.5 * Math.abs(posv(a) - posv(b)));
+function erf(x){const s=Math.sign(x);x=Math.abs(x);const t=1/(1+0.3275911*x);const y=1-(((((1.061405429*t-1.453152027)*t)+1.421413741)*t-0.284496736)*t+0.254829592)*t*Math.exp(-x*x);return s*y;}
+const Phi = x => 0.5 * (1 + erf(x / Math.SQRT2));
+function waterfill(m, amount, w, cap){
+  let rem = amount;
+  for (let it = 0; it < 25; it++){
+    const act = [...m.keys()].filter(p => (w.get(p) || 0) > 0 && m.get(p) < cap - 1e-9);
+    if (rem <= 1e-6 || !act.length) break;
+    let W = 0; for (const p of act) W += w.get(p);
+    let given = 0;
+    for (const p of act){ const g = Math.min(rem * w.get(p) / W, cap - m.get(p)); m.set(p, m.get(p) + g); given += g; }
+    rem -= given;
+  }
+  return rem;
+}
+function project(team, avail, cap, total){
+  cap = cap || 40; total = total || 240;
+  const m = new Map();
+  for (const p of team.roster) if (avail.has(p.id)) m.set(p.id, Math.min(p.b, cap));
+  if (!m.size) return m;
+  for (const q of team.roster){
+    if (avail.has(q.id) || !(q.l > 0)) continue;
+    const w = new Map();
+    for (const [pid, v] of m) w.set(pid, sim(team.byId.get(pid).pos, q.pos) * (v + 3) * Math.max(0, cap - v) / cap);
+    waterfill(m, q.l, w, cap);
+  }
+  let s = 0; for (const v of m.values()) s += v;
+  if (s > total){ for (const [k, v] of m) m.set(k, v * total / s); }
+  else if (s < total){
+    const w = new Map(); for (const [k, v] of m) w.set(k, v + 1);
+    const left = waterfill(m, total - s, w, cap);
+    if (left > 1e-6){ const w2 = new Map(); for (const k of m.keys()) w2.set(k, 1); waterfill(m, left, w2, 48); }
+  }
+  return m;
+}
+function strength(team, avail, cap){
+  const m = project(team, avail, cap); let o = 0, d = 0;
+  for (const [pid, min] of m){ const p = team.byId.get(pid); o += min / 48 * p.O; d += min / 48 * p.D; }
+  return {o, d, m};
+}
+function scenarios(team, prob){
+  const certain = [], unsure = [];
+  for (const p of team.roster){
+    const pr = prob(p);
+    if (pr >= 0.999) certain.push(p.id); else if (pr > 0.001) unsure.push([p.id, pr, p.b]);
+  }
+  unsure.sort((x, y) => y[2] - x[2]);
+  const en = unsure.slice(0, 6);
+  for (const [id, pr] of unsure.slice(6)) if (pr >= 0.5) certain.push(id);
+  const out = [];
+  for (let mask = 0; mask < (1 << en.length); mask++){
+    let pr = 1; const av = new Set(certain);
+    en.forEach(([id, p], i) => { if ((mask >> i) & 1){ pr *= p; av.add(id); } else pr *= 1 - p; });
+    out.push([pr, av]);
+  }
+  return out;
+}
+function predict(M, home, away, probH, probA, neutral){
+  const hc = neutral ? 0 : M.home, k = M.shrink, pace = home.pace * away.pace / M.league_pace;
+  const hs = scenarios(home, probH).map(([p, av]) => [p, strength(home, av, M.cap)]);
+  const as = scenarios(away, probA).map(([p, av]) => [p, strength(away, av, M.cap)]);
+  let mg = 0, tt = 0, wp = 0, Z = 0;
+  for (const [p1, s1] of hs) for (const [p2, s2] of as){
+    const p = p1 * p2;
+    const oh = M.intercept + k * (hc / 2 + s1.o - s2.d), oa = M.intercept + k * (-hc / 2 + s2.o - s1.d);
+    const m = (oh - oa) * pace / 100;
+    mg += p * m; tt += p * (oh + oa) * pace / 100; wp += p * Phi(m / M.sd); Z += p;
+  }
+  const expMin = list => { const t = new Map(); let z = 0; for (const [p, s] of list){ z += p; for (const [id, v] of s.m) t.set(id, (t.get(id) || 0) + p * v); } for (const [id, v] of t) t.set(id, v / z); return t; };
+  return {margin: mg / Z, total: tt / Z, wp: wp / Z, pace, minH: expMin(hs), minA: expMin(as)};
+}
+/*ENGINE-END*/
+
+// ---------- formatting
+const MINUS = '−';
+const sgn = (x, d = 1) => { const r = Number(Number(x).toFixed(d)); return (r > 0 ? '+' : r < 0 ? MINUS : '') + Math.abs(r).toFixed(d); };
+const lineTxt = x => x == null ? '—' : (Math.abs(x) < 0.05 ? 'PK' : sgn(x, 1));
+const favLine = (g, margin) => margin == null ? '—' : (Math.abs(margin) < 0.05 ? 'PK' : (margin > 0 ? g.h : g.a) + ' ' + MINUS + Math.abs(margin).toFixed(1));
+const mktFav = g => g.sp == null ? '—' : (Math.abs(g.sp) < 0.05 ? 'PK' : (g.sp < 0 ? g.h : g.a) + ' ' + MINUS + Math.abs(g.sp).toFixed(1));
+const ml = x => x == null ? '—' : (x > 0 ? '+' : MINUS) + Math.abs(Math.round(x));
+const fairML = p => p >= 0.5 ? -100 * p / (1 - p) : 100 * (1 - p) / p;
+const dec = x => x < 0 ? 1 + 100 / -x : 1 + x / 100;
+const imp = x => x < 0 ? -x / (-x + 100) : 100 / (x + 100);
+const units = u => `<span class="${u > 0 ? 'up' : u < 0 ? 'down' : ''} nw">${sgn(u, 1)}u</span>`;
+const pct = (a, b) => b ? (100 * a / b).toFixed(1) + '%' : '—';
+const ymd = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+const dayTxt = s => ymd(s).toLocaleDateString(undefined, {weekday: 'short', month: 'short', day: 'numeric'});
+const shortDay = s => ymd(s).toLocaleDateString(undefined, {month: 'short', day: 'numeric'});
+const tipTxt = t => { const d = new Date(t); return isNaN(d) ? '' : d.toLocaleTimeString(undefined, {hour: 'numeric', minute: '2-digit'}); };
+const td = (label, html, cls) => `<td data-l="${label}"${cls ? ` class="${cls}"` : ''}><div class="cv">${html}</div></td>`;
+const localYMD = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+const store = { get(k, d){ try { const v = localStorage.getItem('nbam.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+                set(k, v){ try { localStorage.setItem('nbam.' + k, JSON.stringify(v)); } catch (e) {} } };
+
+const M = D.meta;
+$('#stamp').textContent = `${M.season} season · updated ${M.updated_local} · lines: ${M.provider}`;
+$('#prov').textContent = M.provider;
+for (const t of Object.values(D.teams)) t.byId = new Map(t.roster.map(p => [p.id, p]));
+
+// ---------- grading
+const S = { se: store.get('se', M.edge_spread), me: store.get('me', M.edge_ml), team: '', show: 'all', page: 0, pshow: 25 };
+function grade(g){
+  const margin = g.hs - g.as, out = {margin};
+  if (g.sp != null && g.mm != null){
+    const edge = g.mm + g.sp, cover = margin + g.sp, home = edge > 0;
+    const bet = Math.abs(edge) >= S.se && Math.abs(edge) > 0;
+    let res = null, u = 0;
+    if (bet){ if (cover === 0) res = 'P'; else { const won = home === (cover > 0); res = won ? 'W' : 'L'; u = won ? 100 / 110 : -1; } }
+    out.sp = {edge, home, bet, res, u, pick: home ? `${g.h} ${lineTxt(g.sp)}` : `${g.a} ${lineTxt(-g.sp)}`};
+  }
+  if (g.mlh != null && g.mla != null && g.wp != null){
+    const evh = g.wp * dec(g.mlh) - 1, eva = (1 - g.wp) * dec(g.mla) - 1, home = evh >= eva, ev = Math.max(evh, eva);
+    const bet = ev >= S.me && ev > 0;
+    let res = null, u = 0;
+    if (bet){ const won = home === (margin > 0); res = won ? 'W' : 'L'; u = won ? dec(home ? g.mlh : g.mla) - 1 : -1; }
+    const pm = imp(g.mlh) / (imp(g.mlh) + imp(g.mla));
+    out.ml = {ev, home, bet, res, u, pm, pick: home ? `${g.h} ${ml(g.mlh)}` : `${g.a} ${ml(g.mla)}`};
+  }
+  return out;
+}
+function tally(rows, key){
+  let w = 0, l = 0, p = 0, u = 0;
+  for (const r of rows){ const x = r.gr[key]; if (!x || !x.bet) continue; if (x.res === 'W') w++; else if (x.res === 'L') l++; else p++; u += x.u; }
+  return {w, l, p, u, n: w + l + p, roi: (w + l + p) ? u / (w + l + p) : 0};
+}
+
+// ---------- threshold controls (two synced copies)
+const SE = [0, 1, 2, 3, 4], ME = [0, 0.03, 0.06, 0.1];
+function ctlHTML(){
+  return `<span><span class="lbl">Spread bet when model differs by</span><span class="seg" role="group" aria-label="Spread edge">${SE.map(v => `<button type="button" data-se="${v}" aria-pressed="${v === S.se}">${v ? v + '+' : 'Any'}${v ? ' pts' : ''}</button>`).join('')}</span></span>
+  <span><span class="lbl">Moneyline bet when expected value ≥</span><span class="seg" role="group" aria-label="Moneyline edge">${ME.map(v => `<button type="button" data-me="${v}" aria-pressed="${v === S.me}">${v ? Math.round(v * 100) + '%' : 'Any +EV'}</button>`).join('')}</span></span>`;
+}
+function bindCtl(el){
+  el.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.se != null){ S.se = Number(b.dataset.se); store.set('se', S.se); }
+    else if (b.dataset.me != null){ S.me = Number(b.dataset.me); store.set('me', S.me); }
+    else return;
+    S.page = 0; renderSeason(); renderBoard();
+  });
+}
+
+// ---------- season: KPIs, chart, finding
+let rows = [];
+function renderSeason(){
+  rows = D.games.map(g => ({g, gr: grade(g)}));
+  $('#ctlTop').innerHTML = ctlHTML(); $('#ctlLog').innerHTML = ctlHTML();
+  const sp = tally(rows, 'sp'), mlT = tally(rows, 'ml');
+  const graded = rows.filter(r => r.g.wp != null);
+  const su = graded.filter(r => (r.g.wp > 0.5) === (r.gr.margin > 0)).length;
+  const mk = graded.filter(r => r.gr.ml).filter(r => (r.gr.ml.pm > 0.5) === (r.gr.margin > 0)).length;
+  const withLine = rows.filter(r => r.g.sp != null && r.g.mm != null);
+  const maeM = withLine.reduce((a, r) => a + Math.abs(r.gr.margin - r.g.mm), 0) / (withLine.length || 1);
+  const maeK = withLine.reduce((a, r) => a + Math.abs(r.gr.margin + r.g.sp), 0) / (withLine.length || 1);
+  const withMl = rows.filter(r => r.gr.ml);
+  const brM = withMl.reduce((a, r) => a + (r.g.wp - (r.gr.margin > 0 ? 1 : 0)) ** 2, 0) / (withMl.length || 1);
+  const brK = withMl.reduce((a, r) => a + (r.gr.ml.pm - (r.gr.margin > 0 ? 1 : 0)) ** 2, 0) / (withMl.length || 1);
+  const word = u => (u >= 0 ? 'up ' : 'down ') + Math.abs(u).toFixed(1);
+  $('#finding').textContent = `Moneyline picks are ${word(mlT.u)} units; spread picks are ${word(sp.u)}`;
+  $('#findingSub').textContent = `${D.games.length} games graded this season against ${M.provider}'s closing lines. The model's spread error is ${maeM.toFixed(2)} points per game vs. ${maeK.toFixed(2)} for the market.`;
+  $('#kpis').innerHTML = [
+    ['Against the spread', units(sp.u), `${sp.w}–${sp.l}${sp.p ? '–' + sp.p : ''} · ${pct(sp.w, sp.w + sp.l)} · ROI ${sgn(100 * sp.roi, 1)}%`],
+    ['Moneyline', units(mlT.u), `${mlT.w}–${mlT.l} · ${pct(mlT.w, mlT.n)} · ROI ${sgn(100 * mlT.roi, 1)}%`],
+    ['Winners picked', pct(su, graded.length), `Market favorite: ${pct(mk, withMl.length)}`],
+    ['Error vs. market', `${maeM.toFixed(1)} <span class="muted" style="font-size:.6em">vs ${maeK.toFixed(1)}</span>`, `Points per game · Brier ${brM.toFixed(3)} vs ${brK.toFixed(3)}`],
+  ].map(([k, v, s]) => `<div class="kpi"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${s}</div></div>`).join('');
+  $('#resultsSub').textContent = `Spread: ${sp.w}–${sp.l}${sp.p ? '–' + sp.p : ''} (${pct(sp.w, sp.w + sp.l)}), ${sgn(sp.u, 1)} units. Moneyline: ${mlT.w}–${mlT.l}, ${sgn(mlT.u, 1)} units. Breakeven against the spread at −110 is 52.4%.`;
+  drawChart(); renderBuckets(); renderLog();
+}
+
+function series(){
+  const days = [...new Set(D.games.map(g => g.d))].sort();
+  const by = new Map(days.map(d => [d, {sp: 0, ml: 0, spw: 0, spl: 0, mlw: 0, mll: 0}]));
+  for (const r of rows){
+    const a = by.get(r.g.d);
+    if (r.gr.sp && r.gr.sp.bet){ a.sp += r.gr.sp.u; if (r.gr.sp.res === 'W') a.spw++; else if (r.gr.sp.res === 'L') a.spl++; }
+    if (r.gr.ml && r.gr.ml.bet){ a.ml += r.gr.ml.u; if (r.gr.ml.res === 'W') a.mlw++; else a.mll++; }
+  }
+  let cs = 0, cm = 0;
+  return days.map(d => { const a = by.get(d); cs += a.sp; cm += a.ml; return {d, sp: cs, ml: cm, day: a}; });
+}
+function niceTicks(lo, hi, n){
+  const span = hi - lo || 1, step0 = span / n, mag = 10 ** Math.floor(Math.log10(step0));
+  const step = [1, 2, 2.5, 5, 10].map(f => f * mag).find(s => span / s <= n) || 10 * mag;
+  const out = []; for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) out.push(Math.round(v * 100) / 100);
+  return out;
+}
+const svg = $('#chart'), tip = $('#tip');
+let pts = [];
+function drawChart(){
+  const W = svg.clientWidth, H = svg.clientHeight;
+  pts = series();
+  if (!W || !H || !pts.length){ svg.innerHTML = ''; return; }
+  const narrow = W < 520, L = 44, R = narrow ? 14 : 118, T = 12, B = 28;
+  const vals = pts.flatMap(p => [p.sp, p.ml]).concat([0]);
+  let lo = Math.min(...vals), hi = Math.max(...vals); const pad = Math.max(1, (hi - lo) * 0.08); lo -= pad; hi += pad;
+  const ticks = niceTicks(lo, hi, narrow ? 4 : 6); lo = Math.min(lo, ticks[0]); hi = Math.max(hi, ticks[ticks.length - 1]);
+  const x = i => L + (pts.length === 1 ? (W - L - R) / 2 : i * (W - L - R) / (pts.length - 1));
+  const y = v => T + (hi - v) * (H - T - B) / (hi - lo);
+  let h = '';
+  for (const t of ticks){ h += `<line x1="${L}" x2="${W - R}" y1="${y(t)}" y2="${y(t)}" stroke="var(--line)"/><text x="${L - 8}" y="${y(t) + 4}" text-anchor="end">${t > 0 ? '+' : t < 0 ? MINUS : ''}${Math.abs(t)}</text>`; }
+  h += `<line x1="${L}" x2="${W - R}" y1="${y(0)}" y2="${y(0)}" stroke="var(--mute)" stroke-width="1"/>`;
+  const nx = narrow ? 3 : 6, every = Math.max(1, Math.round((pts.length - 1) / nx));
+  pts.forEach((p, i) => { if (i % every === 0 || i === pts.length - 1 && (pts.length - 1) % every > every / 2) h += `<text x="${x(i)}" y="${H - 6}" text-anchor="middle">${shortDay(p.d)}</text>`; });
+  const ser = [['sp', 'var(--s1)', 'Spread'], ['ml', 'var(--s2)', 'Moneyline']];
+  for (const [k, c] of ser) h += `<path d="${pts.map((p, i) => (i ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(p[k]).toFixed(1)).join('')}" fill="none" stroke="${c}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+  const last = pts[pts.length - 1], ys = ser.map(([k]) => y(last[k]));
+  for (const [k, c] of ser) h += `<circle cx="${x(pts.length - 1)}" cy="${y(last[k])}" r="4.5" fill="${c}" stroke="var(--bg)" stroke-width="2"/>`;
+  if (!narrow && Math.abs(ys[0] - ys[1]) >= 18) ser.forEach(([k, , n], j) => { h += `<text class="end" x="${x(pts.length - 1) + 10}" y="${ys[j] + 4}">${n} ${sgn(last[k], 1)}u</text>`; });
+  h += `<line id="xh" x1="0" x2="0" y1="${T}" y2="${H - B}" stroke="var(--mute)" stroke-width="1" visibility="hidden"/>`;
+  h += `<rect x="${L}" y="${T}" width="${Math.max(0, W - L - R)}" height="${H - T - B}" fill="transparent" id="hit"/>`;
+  svg.innerHTML = h;
+  const hit = svg.querySelector('#hit'), xh = svg.querySelector('#xh');
+  const show = ev => {
+    const bx = svg.getBoundingClientRect(), px = ev.clientX - bx.left;
+    const i = Math.max(0, Math.min(pts.length - 1, Math.round((px - L) / ((W - L - R) / Math.max(1, pts.length - 1)))));
+    const p = pts[i];
+    xh.setAttribute('x1', x(i)); xh.setAttribute('x2', x(i)); xh.setAttribute('visibility', 'visible');
+    tip.innerHTML = `<div class="muted" style="margin-bottom:4px">${esc(dayTxt(p.d))}</div>
+      <div class="row"><i style="background:var(--s1)"></i><b>${sgn(p.sp, 1)}u</b> Spread <span class="muted">(${p.day.spw}–${p.day.spl} that day)</span></div>
+      <div class="row"><i style="background:var(--s2)"></i><b>${sgn(p.ml, 1)}u</b> Moneyline <span class="muted">(${p.day.mlw}–${p.day.mll})</span></div>`;
+    tip.hidden = false;
+    const tw = tip.offsetWidth, left = x(i) + 14 + tw > W ? x(i) - tw - 14 : x(i) + 14;
+    tip.style.left = left + 'px'; tip.style.top = (T + 6) + 'px';
+  };
+  hit.addEventListener('pointermove', show); hit.addEventListener('pointerdown', show);
+  hit.addEventListener('pointerleave', () => { tip.hidden = true; xh.setAttribute('visibility', 'hidden'); });
+}
+const chartRO = new ResizeObserver(() => drawChart()); chartRO.observe($('#fig'));
+
+// ---------- edge-size tables
+function renderBuckets(){
+  const sb = [[0, 1, '0–1 pts'], [1, 2, '1–2'], [2, 3, '2–3'], [3, 5, '3–5'], [5, 99, '5+']];
+  const mb = [[0, 0.03, '0–3%'], [0.03, 0.06, '3–6%'], [0.06, 0.1, '6–10%'], [0.1, 9, '10%+']];
+  const tbl = (cap, head, list, get) => `<table><caption>${cap}</caption><thead><tr><th>${head}</th><th class="r">Bets</th><th class="r">Record</th><th class="r">Win %</th><th class="r">Units</th><th class="r">ROI</th></tr></thead><tbody>${list.map(([a, b, lab]) => {
+      let w = 0, l = 0, p = 0, u = 0;
+      for (const r of rows){ const x = get(r); if (!x || x.v < a || x.v >= b || x.v <= 0) continue;
+        if (x.res === 'W'){ w++; u += x.win; } else if (x.res === 'L'){ l++; u -= 1; } else p++; }
+      const n = w + l + p;
+      return `<tr><td>${lab}</td><td class="r">${n}</td><td class="r">${w}–${l}${p ? '–' + p : ''}</td><td class="r">${pct(w, w + l)}</td><td class="r">${n ? units(u) : '—'}</td><td class="r">${n ? sgn(100 * u / n, 1) + '%' : '—'}</td></tr>`;
+    }).join('')}</tbody></table>`;
+  const spGet = r => { const s = r.gr.sp; if (!s) return null; const c = r.gr.margin + r.g.sp; return {v: Math.abs(s.edge), res: c === 0 ? 'P' : (s.home === (c > 0) ? 'W' : 'L'), win: 100 / 110}; };
+  const mlGet = r => { const m = r.gr.ml; if (!m) return null; const won = m.home === (r.gr.margin > 0); return {v: m.ev, res: won ? 'W' : 'L', win: dec(m.home ? r.g.mlh : r.g.mla) - 1}; };
+  $('#buckets').innerHTML = `<div class="scroll">${tbl('Spread: does a bigger edge win more?', 'Model vs. market', sb, spGet)}</div><div class="scroll">${tbl('Moneyline: results by expected value', 'Expected value', mb, mlGet)}</div>`;
+}
+
+// ---------- game log
+function renderLog(){
+  let list = rows.slice().reverse();
+  if (S.team) list = list.filter(r => r.g.a === S.team || r.g.h === S.team);
+  if (S.show === 'sp') list = list.filter(r => r.gr.sp && r.gr.sp.bet);
+  if (S.show === 'ml') list = list.filter(r => r.gr.ml && r.gr.ml.bet);
+  const per = 25, pages = Math.max(1, Math.ceil(list.length / per)); S.page = Math.min(S.page, pages - 1);
+  const mark = x => !x || !x.bet ? '<span class="muted">—</span>' : `${esc(x.pick)} ${x.res === 'W' ? '<span class="res-w">✓</span>' : x.res === 'L' ? '<span class="res-l">✗</span>' : '<span class="muted">push</span>'}`;
+  const body = list.slice(S.page * per, S.page * per + per).map(({g, gr}) => {
+    const u = (gr.sp && gr.sp.bet ? gr.sp.u : 0) + (gr.ml && gr.ml.bet ? gr.ml.u : 0), any = (gr.sp && gr.sp.bet) || (gr.ml && gr.ml.bet);
+    const pickTeam = g.wp >= 0.5 ? g.h : g.a, pickP = g.wp >= 0.5 ? g.wp : 1 - g.wp;
+    return `<tr>${td('Date', esc(shortDay(g.d)) + (g.src === 'live' ? '<span class="tag">live</span>' : ''))}
+      ${td('Final', `${esc(g.a)} ${g.as} @ ${esc(g.h)} ${g.hs}`)}
+      ${td('Model', esc(favLine(g, g.mm)))}${td('Market', esc(mktFav(g)))}
+      ${td('Spread bet', mark(gr.sp))}
+      ${td('Model win %', g.wp == null ? '—' : esc(pickTeam) + ' ' + Math.round(100 * pickP) + '%')}
+      ${td('Moneyline bet', mark(gr.ml))}
+      ${td('Units', any ? units(u) : '<span class="muted">—</span>', 'r')}</tr>`;
+  }).join('');
+  $('#log').innerHTML = `<thead><tr><th>Date</th><th>Final</th><th>Model</th><th>Market</th><th>Spread bet</th><th>Model win %</th><th>Moneyline bet</th><th class="r">Units</th></tr></thead><tbody>${body || '<tr><td colspan="8" class="empty">No games match.</td></tr>'}</tbody>`;
+  $('#pageInfo').textContent = `Page ${S.page + 1} of ${pages} · ${list.length} games`;
+  $('#prev').disabled = S.page === 0; $('#next').disabled = S.page >= pages - 1;
+}
+$('#prev').addEventListener('click', () => { S.page--; renderLog(); });
+$('#next').addEventListener('click', () => { S.page++; renderLog(); });
+const teamsSorted = Object.values(D.teams).sort((a, b) => a.name.localeCompare(b.name));
+const allAbbr = [...new Set(D.games.flatMap(g => [g.a, g.h]))].sort();
+$('#fTeam').innerHTML += allAbbr.map(a => `<option value="${esc(a)}">${esc(D.teams[a] ? D.teams[a].name : a)}</option>`).join('');
+$('#fTeam').addEventListener('change', e => { S.team = e.target.value; S.page = 0; renderLog(); });
+$('#fShow').addEventListener('change', e => { S.show = e.target.value; S.page = 0; renderLog(); });
+bindCtl($('#ctlTop')); bindCtl($('#ctlLog'));
+
+// ---------- upcoming board + tonight
+function leanOf(g){
+  if (g.sp == null || g.mm == null) return null;
+  const e = g.mm + g.sp;
+  if (Math.abs(e) < 0.05) return {txt: 'No lean', e: 0, none: true};
+  return {txt: e > 0 ? `${g.h} ${lineTxt(g.sp)}` : `${g.a} ${lineTxt(-g.sp)}`, e: Math.abs(e)};
+}
+function totalLean(g){ if (g.tt == null || g.mt == null) return null; const e = g.mt - g.tt; return Math.abs(e) < 0.05 ? null : {txt: (e > 0 ? 'Over ' : 'Under ') + g.tt, e: Math.abs(e)}; }
+function newsTxt(g){
+  const f = g.news.filter(n => n.fresh);
+  return f.length ? f.slice(0, 3).map(n => `${esc(n.team)} <b>${esc(n.n)}</b> ${esc(n.st || '?')} ${Math.round(100 * n.p)}% <span class="nw">(${sgn(n.imp, 1)})</span>`).join('<br>') : 'No new absences';
+}
+function renderBoard(){
+  const up = D.upcoming.filter(g => g.state !== 'post');
+  const byDay = new Map(); for (const g of up){ if (!byDay.has(g.d)) byDay.set(g.d, []); byDay.get(g.d).push(g); }
+  const today = localYMD(new Date());
+  let html = '';
+  for (const [d, list] of byDay){
+    list.sort((a, b) => a.t.localeCompare(b.t));
+    html += `<h3 class="day">${d === today ? 'Tonight · ' : ''}${esc(dayTxt(d))}</h3><div class="board scroll"><table class="stack"><thead><tr><th>Tip</th><th>Game</th><th>Spread · model / market</th><th>Total · model / market</th><th>Home win</th><th>Moneyline · fair / market</th><th>Injury news (plays %, worth)</th></tr></thead><tbody>${list.map(g => {
+      const ln = leanOf(g), tl = totalLean(g), hot = ln && !ln.none && ln.e >= S.se && S.se > 0;
+      const ha = D.teams[g.h], aa = D.teams[g.a];
+      const lean = !ln ? '<span class="muted nw">No line yet</span>' : ln.none ? '<span class="chip">No lean</span>' : `<span class="chip${hot ? ' hot' : ''}">${esc(ln.txt)} · ${ln.e.toFixed(1)}</span>`;
+      return `<tr>${td('Tip', g.state === 'in' ? '<b>Live</b>' : esc(tipTxt(g.t)), 'nw')}
+        ${td('Game', `<span class="g">${esc(g.a)} <span class="rec">${esc(aa ? aa.rec : '')}</span> @ ${esc(g.h)} <span class="rec">${esc(ha ? ha.rec : '')}</span></span><div class="acts"><button class="btn" type="button" data-mins="${esc(g.id)}" aria-expanded="false">Minutes</button><button class="btn" type="button" data-lab="${esc(g.a)}|${esc(g.h)}">Open in lab</button></div>`)}
+        ${td('Spread', `<span class="two-l">${esc(favLine(g, g.mm))} <small>/ ${esc(mktFav(g))}</small></span><div style="margin-top:4px">${lean}</div>`)}
+        ${td('Total', `<span class="two-l">${g.mt == null ? '—' : g.mt.toFixed(1)} <small>/ ${g.tt == null ? '—' : g.tt}</small></span>${tl ? `<small class="muted nw">${esc(tl.txt)} · ${tl.e.toFixed(1)}</small>` : ''}`)}
+        ${td('Home win', `<span class="nw">${esc(g.h)} ${Math.round(100 * g.wp)}%</span><div class="wpbar" aria-hidden="true"><span style="width:${100 - 100 * g.wp}%;background:var(--s2)"></span><span style="width:${100 * g.wp}%;background:var(--s1)"></span></div>`)}
+        ${td('Moneyline', `<span class="two-l">${esc(g.h)} ${ml(fairML(g.wp))} <small>/ ${ml(g.mlh)}</small></span><span class="two-l">${esc(g.a)} ${ml(fairML(1 - g.wp))} <small>/ ${ml(g.mla)}</small></span>`)}
+        ${td('News', newsTxt(g), 'news')}</tr>
+        <tr class="mins" id="m${esc(g.id)}" hidden><td colspan="7"><div class="cv mgrid">${[['a', g.a], ['h', g.h]].map(([k, ab]) => `<table class="mini"><thead><tr><th>${esc(ab)} projected</th><th class="r">Min</th><th class="r">Off</th><th class="r">Def</th></tr></thead><tbody>${g.min[k].map(r => `<tr><td>${esc(r[0])}${r[4] < 0.999 ? ` <span class="st">${Math.round(100 * r[4])}%</span>` : ''}</td><td class="r">${r[1].toFixed(0)}</td><td class="r">${sgn(r[2])}</td><td class="r">${sgn(r[3])}</td></tr>`).join('')}</tbody></table>`).join('')}</div></td></tr>`;
+    }).join('')}</tbody></table></div>`;
+  }
+  $('#board').innerHTML = html || '<p class="empty">No games scheduled in the next seven days.</p>';
+  const first = [...byDay.keys()][0];
+  if (first){
+    $('#tonightTitle').textContent = first === today ? 'Tonight' : dayTxt(first);
+    $('#tonight').innerHTML = byDay.get(first).map(g => { const ln = leanOf(g);
+      return `<div class="tg"><span class="tm">${g.state === 'in' ? 'Live' : esc(tipTxt(g.t))}</span><span class="mu">${esc(g.a)} @ ${esc(g.h)}</span><span class="ln">${esc(favLine(g, g.mm))} <span class="muted">/ ${esc(mktFav(g))}</span></span>
+        <span class="lean">${!ln ? '<span class="muted">No line yet</span>' : ln.none ? '<span class="chip">No lean</span>' : `<span class="chip${ln.e >= S.se && S.se > 0 ? ' hot' : ''}">Lean ${esc(ln.txt)} · ${ln.e.toFixed(1)}</span>`} <span class="muted">· ${esc(g.h)} ${Math.round(100 * g.wp)}%</span></span></div>`; }).join('');
+  } else { $('#tonight').innerHTML = '<p class="empty">No games in the next week.</p>'; }
+}
+$('#board').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.mins){ const r = document.getElementById('m' + b.dataset.mins); r.hidden = !r.hidden; b.setAttribute('aria-expanded', String(!r.hidden)); }
+  if (b.dataset.lab){ const [a, h] = b.dataset.lab.split('|'); openLab(a, h); }
+});
+
+// ---------- matchup lab
+const L = { a: null, h: null, venue: 'home', set: {} };
+const opt = t => `<option value="${esc(t.abbr)}">${esc(t.name)} (${esc(t.rec)})</option>`;
+$('#labA').innerHTML = teamsSorted.map(opt).join(''); $('#labH').innerHTML = teamsSorted.map(opt).join('');
+function probFor(t){ return p => { const s = L.set[t.abbr + ':' + p.id]; return s === 'in' ? 1 : s === 'out' ? 0 : p.p; }; }
+function renderLab(){
+  const A = D.teams[L.a], H = D.teams[L.h];
+  if (!A || !H){ $('#labRes').innerHTML = '<p class="empty">Team data unavailable.</p>'; return; }
+  $('#labA').value = L.a; $('#labH').value = L.h;
+  document.querySelectorAll('#venue button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === L.venue)));
+  if (L.a === L.h){ $('#labRes').innerHTML = '<p class="empty">Pick two different teams.</p>'; $('#rosA').innerHTML = $('#rosH').innerHTML = ''; return; }
+  const r = predict(M, H, A, probFor(H), probFor(A), L.venue === 'neutral');
+  const fav = r.margin >= 0 ? H : A, by = Math.abs(r.margin);
+  const g = D.upcoming.find(u => u.a === L.a && u.h === L.h && u.state !== 'post' && u.sp != null);
+  let mkt = '<span class="mkt">No market line for this matchup in the next week.</span>';
+  if (g){ const e = r.margin + g.sp; mkt = `<span class="mkt">${esc(dayTxt(g.d))} market: <b>${esc(mktFav(g))}</b>, total ${g.tt ?? '—'}. ${Math.abs(e) < 0.05 ? 'No lean.' : `Model leans <b>${esc(e > 0 ? H.abbr + ' ' + lineTxt(g.sp) : A.abbr + ' ' + lineTxt(-g.sp))}</b> by ${Math.abs(e).toFixed(1)}.`}</span>`; }
+  $('#labRes').innerHTML = `<div class="muted" style="font-size:14px;font-weight:600">${esc(A.name)} at ${esc(H.name)}${L.venue === 'neutral' ? ' · neutral floor' : ''}</div>
+    <div class="big">${by < 0.05 ? 'Pick’em' : esc(fav.abbr) + ' by ' + by.toFixed(1)}</div>
+    <div><div class="wplab"><span>${esc(A.abbr)} ${Math.round(100 * (1 - r.wp))}%</span><span>${esc(H.abbr)} ${Math.round(100 * r.wp)}%</span></div><div class="wpbig" aria-hidden="true"><span style="width:${100 - 100 * r.wp}%;background:var(--s2)"></span><span style="width:${100 * r.wp}%;background:var(--s1)"></span></div></div>
+    <div class="resrow"><div>Spread<b>${esc(H.abbr)} ${lineTxt(-r.margin)}</b></div><div>Total<b>${r.total.toFixed(1)}</b></div><div>Fair moneyline<b>${esc(H.abbr)} ${ml(fairML(r.wp))}</b></div><div>&nbsp;<b>${esc(A.abbr)} ${ml(fairML(1 - r.wp))}</b></div></div>${mkt}`;
+  const ros = (T, minMap) => {
+    const list = T.roster.slice().sort((x, y) => (minMap.get(y.id) || 0) - (minMap.get(x.id) || 0) || y.b - x.b).filter(p => p.b >= 1 || minMap.get(p.id) > 0.5 || p.p < 1);
+    return `<h3>${esc(T.name)} <span class="muted" style="font-size:16px;font-weight:700">${esc(T.rec)}</span></h3><div class="scroll"><table><thead><tr><th>Player</th><th>Plays?</th><th>Minutes</th><th class="r od">Off</th><th class="r od">Def</th></tr></thead><tbody>${list.map(p => {
+      const key = T.abbr + ':' + p.id, s = L.set[key] || 'auto', m = minMap.get(p.id) || 0;
+      const st = p.p < 0.999 ? `<span class="st" title="${esc(p.note)}">${esc(p.st || 'inj')} ${Math.round(100 * p.p)}%</span>` : '';
+      return `<tr><td class="pl">${esc(p.n)} <small>${esc(p.pos)}</small>${st}</td>
+        <td><span class="tri" role="group" aria-label="${esc(p.n)} plays">${['auto', 'in', 'out'].map(v => `<button type="button" data-k="${esc(key)}" data-v="${v}" aria-pressed="${s === v}">${v === 'auto' ? 'Auto' : v === 'in' ? 'In' : 'Out'}</button>`).join('')}</span></td>
+        <td><div class="mbar"><em>${m.toFixed(0)}</em><span style="width:${Math.min(100, m / 40 * 100) * 0.9}px"></span></div></td>
+        <td class="r od">${sgn(p.O)}</td><td class="r od">${sgn(p.D)}</td></tr>`; }).join('')}</tbody></table></div>`;
+  };
+  $('#rosA').innerHTML = ros(A, r.minA); $('#rosH').innerHTML = ros(H, r.minH);
+  store.set('lab', {a: L.a, h: L.h, venue: L.venue});
+}
+function openLab(a, h){ L.a = a; L.h = h; L.set = {}; renderLab(); document.getElementById('lab').scrollIntoView({behavior: 'smooth', block: 'start'}); }
+$('#labA').addEventListener('change', e => { L.a = e.target.value; renderLab(); });
+$('#labH').addEventListener('change', e => { L.h = e.target.value; renderLab(); });
+$('#swap').addEventListener('click', () => { [L.a, L.h] = [L.h, L.a]; renderLab(); });
+$('#venue').addEventListener('click', e => { const b = e.target.closest('button'); if (b){ L.venue = b.dataset.v; renderLab(); } });
+$('#labReset').addEventListener('click', () => { L.set = {}; renderLab(); });
+document.querySelector('.rosters').addEventListener('click', e => { const b = e.target.closest('button[data-k]'); if (!b) return; if (b.dataset.v === 'auto') delete L.set[b.dataset.k]; else L.set[b.dataset.k] = b.dataset.v; renderLab(); });
+
+// ---------- ratings
+function renderTeams(){
+  const ts = Object.values(D.teams).sort((a, b) => b.now - a.now);
+  const mx = Math.max(1, ...ts.map(t => Math.max(Math.abs(t.now), Math.abs(t.full))));
+  const pos = v => 50 + 50 * v / mx;
+  $('#teamBars').innerHTML = ts.map(t => {
+    const a = pos(Math.min(0, t.now)), b = pos(Math.max(0, t.now));
+    return `<div class="nm">${esc(t.abbr)} <small>${esc(t.rec)}</small></div><div class="track" title="${esc(t.name)}: ${sgn(t.now)} tonight, ${sgn(t.full)} at full strength"><span class="${t.now < 0 ? 'neg' : ''}" style="left:${a}%;width:${b - a}%"></span><i style="left:calc(${pos(t.full)}% - 1px)"></i></div><div class="vv">${sgn(t.now)} <span class="muted">${t.full !== t.now ? '(' + sgn(t.full) + ')' : ''}</span></div>`;
+  }).join('');
+}
+function renderPlayers(){
+  const q = ($('#psearch').value || '').trim().toLowerCase();
+  const list = D.players.map((p, i) => ({...p, rank: i + 1})).filter(p => !q || p.n.toLowerCase().includes(q) || (p.t || '').toLowerCase() === q);
+  $('#ptable').innerHTML = `<thead><tr><th>#</th><th>Player</th><th>Team</th><th class="r">Off</th><th class="r">Def</th><th class="r">Net</th><th class="r">Min</th></tr></thead><tbody>${list.slice(0, S.pshow).map(p => `<tr><td class="muted">${p.rank}</td><td>${esc(p.n)}</td><td>${esc(p.t)}</td><td class="r">${sgn(p.O)}</td><td class="r">${sgn(p.D)}</td><td class="r"><b>${sgn(p.net)}</b></td><td class="r muted">${p.min.toLocaleString()}</td></tr>`).join('') || '<tr><td colspan="7" class="empty">No players match.</td></tr>'}</tbody>`;
+  $('#pmore').hidden = list.length <= S.pshow;
+}
+$('#psearch').addEventListener('input', () => { S.pshow = 25; renderPlayers(); });
+$('#pmore').addEventListener('click', () => { S.pshow += 25; renderPlayers(); });
+
+// ---------- boot
+renderSeason(); renderBoard(); renderTeams(); renderPlayers();
+const saved = store.get('lab', null), firstGame = D.upcoming.find(g => g.state !== 'post');
+if (saved && D.teams[saved.a] && D.teams[saved.h]){ L.a = saved.a; L.h = saved.h; L.venue = saved.venue || 'home'; }
+else if (firstGame && D.teams[firstGame.a] && D.teams[firstGame.h]){ L.a = firstGame.a; L.h = firstGame.h; }
+else { L.a = teamsSorted[0] && teamsSorted[0].abbr; L.h = teamsSorted[1] && teamsSorted[1].abbr; }
+renderLab();
+})();
+</script>
+</body>
+</html>
