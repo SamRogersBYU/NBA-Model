@@ -41,3 +41,44 @@ Garbage-time filter (Cleaning the Glass rule)
 Official NBA injury report
 - It can't be scored in this backtest: ESPN's injury feed keeps no history to compare it against.
 - It is the league's own list, posted every 15 minutes. The model reads it first and falls back to ESPN when it is unreachable.
+
+
+Round 2 (Dec 8, 2026): rating fixes and minutes
+===============================================
+
+New test: lineup level (python nba.py evaluate)
+Ratings are refit every two weeks and used to predict every lineup stretch in the next two weeks.
+That gives thousands of stretches instead of a few hundred games, so small gains show up.
+Below: change in team-points squared error vs. the model without the change (negative = better).
+
+                                   2025-26 (tuned)   2026-27 (held out)   Shipped
+1. Shooting luck removed (75%)     -3.0%             -4.0%                ON
+3. Box-score prior trusted sooner  -0.4%             -0.2%                ON   (PRIOR_HALF_POSS 3000 -> 300)
+   Separate defense settings       mixed             worse                OFF
+2. Age curves                      +/-0              +/-0                 OFF
+4. Shot location / size / age      +/-0              +/-0                 OFF
+   in the box-score prior
+5. Drop end-of-game fouling        worse             worse                OFF
+
+Notes
+- Luck: threes and free throws count at the shooter's own percentage (pulled toward league average), and 75% of the difference is removed. That share was tuned on 2025-26.
+- Separate O/D settings: defense did not want its own shrinkage or memory. Both sides wanted the same change: rely on box-score stats sooner for players with few minutes.
+- The luck-adjusted ratings are about 10% tighter. So the old 10% pull of team forecasts toward average (DISPERSION_SHRINK 0.9) was dropped (now 1.0).
+
+Minutes (perfect injury report: every team-game, players who sat marked out)
+                                   2025-26          2026-27
+Minutes MAE, per player-game       4.67 -> 4.55     4.51 -> 4.35
+Minutes RMSE                       6.08 -> 5.86     5.83 -> 5.57
+  shorter memory (last ~3 games)   -0.05            -0.11
+  missing minutes spread wider     -0.08            -0.07
+  blowout + back-to-back           -0.02            -0.01
+
+Whole games (walk-forward, perfect injury report), spread error vs. the published model
+                                   2025-26 (1,045)          2026-27 (248)            Both
+Rating changes                     -0.12 +/- 0.06           -0.06 +/- 0.11           -0.11 +/- 0.05
+Minutes changes on top             +0.02 +/- 0.01           -0.04 +/- 0.03           +0.01 +/- 0.01
+New model, MAE                     11.21 -> 11.11           10.50 -> 10.39           market: 11.06 / 10.39
+New model, Brier (win prob.)       .2014 -> .1983           .2116 -> .2093
+
+- The minutes changes make minutes clearly more accurate in both seasons, but whole-game accuracy doesn't move overall: slightly worse in 2025-26, better in 2026-27. They ship because the minutes are better and the site shows them.
+- On this season's games the model now matches the closing line on spread error (10.39 vs 10.39). It was 10.50 before.
