@@ -32,6 +32,7 @@ def cmd_backfill(a):
 
 def cmd_update(a):
     from nbamodel import data
+    data.upgrade()
     data.update(lookback_days=a.days)
 
 
@@ -155,6 +156,19 @@ def cmd_backtest(a):
     (config.REPORT_DIR / "backtest.txt").write_text(f"{a.start} to {a.end}, {a.mode} lineups\n{text}\n")
 
 
+def cmd_evaluate(a):
+    from nbamodel import evaluate, ratings
+    data = ratings.load_all()
+    print(f"Lineup-level check {a.start} -> {a.end} (ratings refit every two weeks) ...")
+    r = evaluate.lineup_error(a.start, a.end, data)
+    print(f"  stint error {r['stint_mse']:.1f} (pts/100 squared, possession-weighted) | "
+          f"team points RMSE {r['team_rmse']:.2f} over {r['team_games']} team-games")
+    print("Minutes check (perfect injury report) ...")
+    m = evaluate.minutes_error(a.start, a.end, data)
+    print(f"  minutes MAE {m['minutes_mae']:.2f} | RMSE {m['minutes_rmse']:.2f} over {m['player_games']} player-games")
+    print("Lower is better. Change a setting in nbamodel/config.py and run again to compare.")
+
+
 def cmd_reparse(a):
     from nbamodel import data
     data.reparse_all()
@@ -180,7 +194,10 @@ def main():
     s.add_argument("--min-poss", type=float, default=1000); s.set_defaults(f=cmd_ratings)
     s = sub.add_parser("backtest"); s.add_argument("--start", default=(date.today() - timedelta(days=35)).isoformat())
     s.add_argument("--end", default=(date.today() - timedelta(days=1)).isoformat())
-    s.add_argument("--mode", choices=["known", "naive"], default="known"); s.set_defaults(f=cmd_backtest)
+    s.add_argument("--mode", choices=["known", "naive", "perfect"], default="known"); s.set_defaults(f=cmd_backtest)
+    s = sub.add_parser("evaluate", help="fast lineup-level and minutes accuracy checks")
+    s.add_argument("--start", default=(date.today() - timedelta(days=35)).isoformat())
+    s.add_argument("--end", default=(date.today() - timedelta(days=1)).isoformat()); s.set_defaults(f=cmd_evaluate)
     s = sub.add_parser("reparse"); s.set_defaults(f=cmd_reparse)
     a = p.parse_args()
     a.f(a)
