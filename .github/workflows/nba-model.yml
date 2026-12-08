@@ -1,16 +1,16 @@
 # Rebuilds the website on a schedule and publishes it with GitHub Pages (free for public repos).
 # One-time setup: repo Settings -> Pages -> "Build and deployment" -> Source: GitHub Actions.
-# Times are UTC:
-#   11:00          (4 AM Mountain)  add last night's games, refit, predict the week
-#   every 30 min 16:00-23:59  (9 AM-5 PM MT)  refresh injuries + odds
-#   every 15 min 00:00-03:59  (5-9 PM MT)     refresh around tip-offs
+# Times are UTC, set off the quarter hour because GitHub delays or skips runs at :00/:15/:30/:45 most:
+#   11:13          (4 AM Mountain)  add last night's games, refit, predict the week
+#   :07 and :37, 16:00-23:59  (9 AM-5 PM MT)  refresh injuries + odds
+#   :07 :22 :37 :52, 00:00-03:59  (5-9 PM MT)  refresh around tip-offs
 name: nba-model
 
 on:
   schedule:
-    - cron: "0 11 * * *"
-    - cron: "*/30 16-23 * * *"
-    - cron: "*/15 0-3 * * *"
+    - cron: "13 11 * * *"
+    - cron: "7,37 16-23 * * *"
+    - cron: "7,22,37,52 0-3 * * *"
   workflow_dispatch: {}
 
 permissions:
@@ -62,7 +62,7 @@ jobs:
 
       # GitHub pauses schedules in public repos after 60 days with no commits; one small commit a day prevents that
       - name: Keep the schedule alive
-        if: github.event_name == 'schedule' && github.event.schedule == '0 11 * * *'
+        if: github.event_name == 'schedule' && github.event.schedule == '13 11 * * *'
         run: |
           date -u +"%Y-%m-%dT%H:%MZ" > reports/last_run.txt
           git config user.name "nba-model-bot"
