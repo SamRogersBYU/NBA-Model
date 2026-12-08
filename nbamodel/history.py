@@ -70,6 +70,6 @@ def season_games(season: int) -> pd.DataFrame:
         last = live.sort_values("created").groupby("game_id").tail(1).set_index("game_id")
         m = g.game_id.isin(last.index)
         for col in ("model_margin", "model_total", "home_win_prob"):
-            g.loc[m, col] = g.loc[m, "game_id"].map(last[col]).values
-        g.loc[m, "source"] = "live"
+            g[col] = g["game_id"].map(last[col]).fillna(g[col])
+        g["source"] = g["source"].where(~m, "live")
     return g
