@@ -3,8 +3,8 @@
 A player-based NBA model with its own website. The site has four main sections:
 
 - **Season:** the record against the spread and moneyline for every game this season, with a running units chart.
-- **Upcoming games:** the next 7 days, showing model line vs. DraftKings, the side it leans, fair moneyline and injury news.
-- **Matchup lab:** any two teams on any floor, with every player switchable between Auto, In and Out, plus back-to-back toggles. Travel and altitude fill in automatically.
+- **Games:** upcoming games (model line vs. DraftKings, lean, fair moneyline, injury news) and every result this season, with shared filters: team, opponent, home/away, favorite/underdog, spread size, model lean, model-vs-market gap, back-to-backs, result, bets and dates, plus quick filters. The summary cards and edge tables follow the filters.
+- **Matchup lab:** any two teams on any floor, with every player switchable between Auto, In and Out, plus back-to-back toggles. Add any player from any team (search box under each roster), remove players, or start a side from an empty roster to build a what-if team; the lab shows how much your changes are worth against the real rosters. Travel and altitude fill in automatically.
 - **Ratings:** team strength and top players.
 
 ## Setup (once)
