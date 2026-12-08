@@ -1,0 +1,43 @@
+What each December 2026 change did
+==================================
+
+Walk-forward test: ratings refit every day using only earlier games.
+  2025-26: Nov 15 - Apr 12, 1,045 games (the season settings were tuned on)
+  2026-27: Nov 1 - Dec 6, 248 games (held out)
+Lineups are the players who actually played, so this isolates the ratings and schedule math.
+
+Change in spread error (MAE, points) vs. the same model without the change.
+Negative = better. +/- is one standard error (paired bootstrap over games).
+
+                              2025-26          2026-27          Both seasons     Shipped
+Rest / back-to-back / travel  -0.012 +/- 0.030  -0.004 +/- 0.056  -0.011 +/- 0.026  ON
+Minutes caps after injury     -0.003 +/- 0.007  +0.000 +/- 0.008  -0.003 +/- 0.005  ON
+Garbage-time filter           -0.035 +/- 0.023  +0.068 +/- 0.034  -0.015 +/- 0.020  OFF
+Garbage time at half weight   -0.021 +/- 0.011  +0.031 +/- 0.016  -0.011 +/- 0.010  OFF
+
+Rest / back-to-back / travel
+- It improved spread error a little in both seasons, which is within noise.
+- Lines moved toward the model's side more often after this change. When the model disagreed with the opener by 2+ points, the average move in its direction was:
+    2025-26: 1.05 -> 1.13 pts
+    2026-27: 1.83 -> 1.99 pts
+- Direct check: the model without these terms misses in the direction they correct (1,293 games, points of home margin per unit, home minus away):
+    back-to-back          -1.62 +/- 0.84
+    2+ days of rest       +0.43 +/- 0.79
+    travel per 1,000 mi   -0.87 +/- 0.57
+- Fitted effects, per 100 possessions, are estimated inside the ratings regression:
+    A team on a back-to-back scores 0.8 fewer and allows 1.0 more, about 1.6 points a game.
+    Each 1,000 miles traveled costs about 0.3 points.
+    Two or more days off mostly improves defense.
+    Altitude adds about 0.1 per 100 beyond normal home court, which is negligible.
+
+Minutes caps after injury
+- Players get a measured share of their usual minutes in their first three games back from 2+ missed games, for example x0.79 in game one after missing 6-10 games.
+- Few games involve a returning regular, so the effect on accuracy is tiny. It was never worse in either season.
+
+Garbage-time filter (Cleaning the Glass rule)
+- It helped the season it was tuned on and hurt the held-out season by about two standard errors. The half-weight version showed the same pattern.
+- It is not a reliable improvement, so it ships switched off. Set USE_GARBAGE_FILTER = True in nbamodel/config.py to turn it on.
+
+Official NBA injury report
+- It can't be scored in this backtest: ESPN's injury feed keeps no history to compare it against.
+- It is the league's own list, posted every 15 minutes. The model reads it first and falls back to ESPN when it is unreachable.
