@@ -122,6 +122,11 @@ def build(days: int = 7, slate: Slate | None = None, log=print) -> Path:
               "sp": _r(r.spread, 1), "so": _r(r.spread_open, 1), "tt": _r(r.total, 1),
               "mlh": _r(r.ml_home, 0), "mla": _r(r.ml_away, 0), "src": r.source}
              for r in sg.itertuples()]
+    cx = schedule.contexts(store.read("SELECT game_id, date_utc, game_date, home_abbr, away_abbr, neutral FROM games"))
+    for gm in games:                    # back-to-back flags for the games filter: [away, home]
+        c = cx.get(gm["id"])
+        if c is not None and (c.b2b_a or c.b2b_h):
+            gm["b2"] = [int(c.b2b_a), int(c.b2b_h)]
 
     roster_team = {p["id"]: ab for ab, t in teams.items() for p in t["roster"]}
     rp = slate.r.players

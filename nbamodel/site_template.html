@@ -48,7 +48,7 @@ button,select,input{font:inherit;color:inherit}
 <header class="top">
   <div class="wrap tophead">
     <div><div class="brand disp">NBA Model <span>vs.</span> Market</div><div class="stamp" id="stamp">Loading…</div></div>
-    <nav aria-label="Sections"><a href="#season">Season</a><a href="#upcoming">Upcoming</a><a href="#results">Every game</a><a href="#lab">Matchup lab</a><a href="#ratings">Ratings</a></nav>
+    <nav aria-label="Sections"><a href="#season">Season</a><a href="#games" data-view="up">Upcoming</a><a href="#games" data-view="past">Results</a><a href="#lab">Matchup lab</a><a href="#ratings">Ratings</a></nav>
   </div>
 </header>
 
@@ -100,7 +100,7 @@ svg text.end{fill:var(--ink);font-weight:600}
       <aside class="tonight">
         <h3 id="tonightTitle">Tonight</h3>
         <div id="tonight"></div>
-        <a class="more" href="#upcoming">All upcoming games →</a>
+        <a class="more" href="#games" data-view="up">All upcoming games →</a>
       </aside>
     </div>
   </div>
@@ -131,15 +131,33 @@ tr.mins td{background:var(--panel)}
 .empty{padding:18px;color:var(--mute)}
 @media(max-width:700px){.stack thead{display:none}.stack tr{display:grid;padding:10px 12px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;align-items:baseline;gap:14px;border:0;padding:4px 0}.stack td::before{content:attr(data-l);flex:none;color:var(--mute);font-size:13px;font-weight:600}.stack td>.cv{text-align:right}.stack td.news{max-width:none}.stack .acts{justify-content:flex-end}.stack tr.mins{display:block}.stack tr.mins td{display:block}.stack tr.mins td::before{content:none}.stack tr.mins td>.cv{text-align:left}}
 </style>
-<section id="upcoming" class="band alt">
-  <div class="wrap">
-    <h2>Upcoming games</h2>
-    <p class="sub">Model line next to the DraftKings line for the next seven days. Lean is the side the model prefers and by how many points. Lines usually post about a day ahead; injury news refreshes every update.</p>
-    <div id="board"></div>
-  </div>
-</section>
-
 <style>
+.tabs{display:flex;gap:8px;margin:0 0 14px}
+.tabs button{border:1px solid var(--line);background:var(--bg);border-radius:999px;min-height:44px;padding:0 18px;font-weight:700;font-size:15px;cursor:pointer;color:var(--ink)}
+.tabs button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.tabs button small{font-weight:600;opacity:.75;margin-left:4px;font-size:13px}
+.filters{background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:14px;display:grid;gap:12px;margin-bottom:16px}
+.fhead{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.fgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px}
+.fgrid label{display:grid;gap:4px;font-size:12.5px;font-weight:600;color:var(--mute)}
+.fgrid select,.fgrid input{width:100%;min-height:40px;font-size:15px;border:1px solid var(--line);border-radius:9px;background:var(--bg);padding:0 8px}
+.fgrid select:disabled{opacity:.45}
+.fgrid .on select,.fgrid .on input{border-color:var(--ink);background:var(--hi)}
+.presets{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.presets .lbl{font-size:13px;color:var(--mute);font-weight:600;margin-right:4px}
+.pchip{border:1px solid var(--line);background:var(--panel);border-radius:999px;min-height:36px;padding:0 13px;font-size:13.5px;font-weight:600;cursor:pointer;color:var(--ink)}
+.pchip:hover{border-color:var(--ink)}
+.active{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:13.5px}
+.active .none{color:var(--mute)}
+.chipx{display:inline-flex;align-items:center;gap:2px;background:var(--hi);border-radius:999px;padding:2px 2px 2px 11px;font-weight:600}
+.chipx button{border:0;background:none;cursor:pointer;font-size:16px;line-height:1;min-width:30px;min-height:30px;border-radius:999px;color:var(--ink)}
+.chipx button:hover{background:color-mix(in srgb,var(--ink) 10%,transparent)}
+.linkbtn{border:0;background:none;color:var(--ink);text-decoration:underline;font-weight:600;cursor:pointer;font-size:13.5px;min-height:30px}
+.ftoggle{display:none}
+@media(max-width:700px){.ftoggle{display:inline-flex;align-items:center}.filters.collapsed .fgrid,.filters.collapsed .presets{display:none}}
+.sumrow{display:grid;grid-template-columns:repeat(auto-fit,minmax(10.5em,1fr));gap:10px;margin-bottom:18px}
+.sumrow div{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:13px;color:var(--mute)}
+.sumrow b{display:block;font-size:21px;color:var(--ink);white-space:nowrap;font-variant-numeric:tabular-nums}
 .buckets{display:grid;gap:18px;margin:4px 0 26px}
 @media(min-width:860px){.buckets{grid-template-columns:1fr 1fr}}
 .buckets table{background:var(--bg);border:1px solid var(--line);border-radius:12px;overflow:hidden}
@@ -152,18 +170,27 @@ tr.mins td{background:var(--panel)}
 select,input[type=search]{min-height:42px;border:1px solid var(--line);border-radius:9px;background:var(--bg);padding:0 10px;font-size:16px}
 label.inl{display:inline-flex;align-items:center;gap:8px;font-size:14px;color:var(--mute)}
 </style>
-<section id="results" class="band">
+<section id="games" class="band alt">
   <div class="wrap">
-    <h2>Every game this season</h2>
-    <p class="sub" id="resultsSub"></p>
-    <div class="ctl" id="ctlLog"></div>
-    <div class="buckets" id="buckets"></div>
-    <div class="ctl">
-      <label class="inl" for="fTeam">Team <select id="fTeam"><option value="">All teams</option></select></label>
-      <label class="inl" for="fShow">Show <select id="fShow"><option value="all">All games</option><option value="sp">Spread bets</option><option value="ml">Moneyline bets</option></select></label>
+    <h2>Games</h2>
+    <p class="sub">The next seven days and every game this season. Filter by team, opponent, line, model lean, back-to-backs or result; the summary and tables follow the filters.</p>
+    <div class="tabs" role="tablist" aria-label="Which games">
+      <button type="button" role="tab" data-view="up" aria-selected="true">Upcoming <small id="nUp"></small></button>
+      <button type="button" role="tab" data-view="past" aria-selected="false">Results <small id="nPast"></small></button>
     </div>
-    <div class="scroll"><table class="log stack" id="log"></table></div>
-    <div class="pager"><button class="btn" id="prev" type="button">Previous</button><span id="pageInfo"></span><button class="btn" id="next" type="button">Next</button></div>
+    <div class="filters collapsed" id="filters">
+      <div class="fhead"><button class="btn ftoggle" id="ftoggle" type="button" aria-expanded="false" aria-controls="fgrid">Filters</button><div class="active" id="activeF"></div></div>
+      <div class="fgrid" id="fgrid"></div>
+      <div class="presets" id="presets"></div>
+    </div>
+    <div class="sumrow" id="gsum"></div>
+    <div id="viewUp" role="tabpanel"><div id="board"></div></div>
+    <div id="viewPast" role="tabpanel" hidden>
+      <div class="ctl" id="ctlLog"></div>
+      <div class="buckets" id="buckets"></div>
+      <div class="scroll"><table class="log stack" id="log"></table></div>
+      <div class="pager"><button class="btn" id="prev" type="button">Previous</button><span id="pageInfo"></span><button class="btn" id="next" type="button">Next</button></div>
+    </div>
   </div>
 </section>
 
@@ -184,7 +211,19 @@ label.inl{display:inline-flex;align-items:center;gap:8px;font-size:14px;color:va
 .rosters{display:grid;gap:18px;margin-top:22px}
 @media(min-width:900px){.rosters{grid-template-columns:1fr 1fr}}
 .ros{background:var(--bg);border:1px solid var(--line);border-radius:12px;overflow:hidden}
-.ros h3{padding:12px 14px 4px;font-size:22px}
+.ros h3{font-size:22px}
+.roshead{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;padding:12px 14px 4px}
+.rosbtns{display:flex;gap:6px}.rosbtns .btn{min-height:34px;font-size:13px;padding:0 10px}
+.addp{padding:6px 14px 10px}
+.addp input{width:100%}
+.sugg{display:grid;gap:4px;margin-top:6px}
+.sugg button{display:flex;justify-content:space-between;gap:10px;align-items:baseline;text-align:left;border:1px solid var(--line);background:var(--panel);border-radius:9px;min-height:40px;padding:6px 10px;cursor:pointer;font-size:14px;color:var(--ink)}
+.sugg button:hover,.sugg button:focus-visible{border-color:var(--ink)}
+.sugg small{color:var(--mute);white-space:nowrap}
+.from{font-size:11.5px;font-weight:700;padding:0 6px;border-radius:5px;margin-left:6px;background:color-mix(in srgb,var(--s1) 18%,transparent);white-space:nowrap}
+.rm{border:0;background:none;color:var(--mute);cursor:pointer;font-size:17px;min-width:32px;min-height:32px;border-radius:7px;margin-left:2px}
+.rm:hover{color:var(--down);background:var(--panel)}
+.gone{padding:4px 14px 12px;font-size:13px;color:var(--mute)}
 .ros table td{vertical-align:middle;padding:7px 10px}
 .pl{font-weight:600}.pl small{font-weight:400;color:var(--mute)}
 .st{font-size:12px;font-weight:700;padding:0 6px;border-radius:5px;margin-left:6px;background:var(--hi);white-space:nowrap}
@@ -196,12 +235,13 @@ label.inl{display:inline-flex;align-items:center;gap:8px;font-size:14px;color:va
 .mbar em{font-style:normal;font-size:13px;width:2.4em;text-align:right}
 .mkt{font-size:14px;color:var(--mute)}
 .chk{display:flex;flex-wrap:wrap;gap:4px 18px}.chk label{display:flex;align-items:center;gap:8px;font-size:14px;min-height:40px;cursor:pointer}.chk input{width:18px;height:18px;accent-color:var(--ink)}
-@media(max-width:600px){.ros table{font-size:13px}.ros .od{display:none}}
+.ros .mn{display:none;font-weight:400;color:var(--mute)}
+@media(max-width:600px){.ros table{font-size:13px}.ros .od,.ros .mcol{display:none}.ros .mn{display:inline}}
 </style>
 <section id="lab" class="band alt">
   <div class="wrap">
     <h2>Matchup lab</h2>
-    <p class="sub">Pick any two teams and decide who plays. The model reruns instantly with the same minutes and injury logic as the daily predictions. "Auto" uses tonight's injury report.</p>
+    <p class="sub">Pick two teams, then decide who plays: switch anyone in or out, remove players, or add any player from any team to build a what-if roster (or start from an empty team). The model reruns instantly with the same minutes and injury logic as the daily predictions. "Auto" uses tonight's injury report.</p>
     <div class="labtop">
       <div class="labctl">
         <div class="pick">
@@ -211,7 +251,7 @@ label.inl{display:inline-flex;align-items:center;gap:8px;font-size:14px;color:va
         </div>
         <div><span class="lbl muted" style="font-size:14px;margin-right:8px">Venue</span><div class="seg" id="venue"><button type="button" data-v="home" aria-pressed="true">Home court</button><button type="button" data-v="neutral" aria-pressed="false">Neutral floor</button></div></div>
         <div class="chk"><label for="b2bA"><input type="checkbox" id="b2bA"> Away team on a back-to-back</label><label for="b2bH"><input type="checkbox" id="b2bH"> Home team on a back-to-back</label></div>
-        <div><button class="btn" id="labReset" type="button">Reset to injury report</button></div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px"><button class="btn" id="labReset" type="button">Reset to injury report</button><button class="btn" id="labRealRosters" type="button">Back to real rosters</button></div>
         <p class="muted" style="font-size:13.5px;margin:0">Minutes follow the model: a sitting player's minutes go mostly to teammates at his position, starters play a little less in likely blowouts and on back-to-backs, and the rotation is scaled to 240.</p>
       </div>
       <div class="res" id="labRes" aria-live="polite"></div>
@@ -266,7 +306,7 @@ label.inl{display:inline-flex;align-items:center;gap:8px;font-size:14px;color:va
   <div class="wrap cols">
     <div><h3>How it works</h3><p>ESPN play-by-play is split into stretches with the same ten players on the floor, and a regression turns those into an offensive and defensive rating for every player, plus the cost of back-to-backs, rest and travel. Threes and free throws count at each shooter's usual percentage, so hot and cold shooting nights don't swing anyone's rating. Each night the model reads the NBA's official injury report, projects minutes (players just back from injury get fewer, starters sit more in likely blowouts and on back-to-backs), hands missing players' minutes to teammates, weighs every injury scenario and compares the result with the market.</p></div>
     <div><h3>The season record</h3><p>Every game gets one pre-game prediction. Games before the site went live are backfilled the honest way: ratings from earlier games only, using the players who actually suited up. Games marked <b>live</b> use the last prediction logged before tip-off. Spread bets are graded at −110 against the closing line; moneyline bets at the closing odds.</p></div>
-    <div><h3>Updating</h3><p>Run <code>python nba.py run</code> to add new games and rebuild this page, or let the included GitHub workflow rebuild it every 30 minutes. Data: ESPN public API; lines from <span id="prov">DraftKings</span> via ESPN. For research, not betting advice.</p></div>
+    <div><h3>Updating</h3><p>Run <code>python nba.py run</code> to add new games and rebuild this page, or let the included GitHub workflow rebuild it automatically through the day. Data: ESPN public API; lines from <span id="prov">DraftKings</span> via ESPN. For research, not betting advice.</p></div>
   </div>
 </footer>
 
@@ -446,7 +486,7 @@ function bindCtl(el){
     if (b.dataset.se != null){ S.se = Number(b.dataset.se); store.set('se', S.se); }
     else if (b.dataset.me != null){ S.me = Number(b.dataset.me); store.set('me', S.me); }
     else return;
-    S.page = 0; renderSeason(); renderBoard();
+    S.page = 0; renderSeason(); renderTonight();
   });
 }
 
@@ -474,8 +514,7 @@ function renderSeason(){
     ['Winners picked', pct(su, graded.length), `Market favorite: ${pct(mk, withMl.length)}`],
     ['Error vs. market', `${maeM.toFixed(1)} <span class="muted" style="font-size:.6em">vs ${maeK.toFixed(1)}</span>`, `Points per game · Brier ${brM.toFixed(3)} vs ${brK.toFixed(3)}`],
   ].map(([k, v, s]) => `<div class="kpi"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${s}</div></div>`).join('');
-  $('#resultsSub').textContent = `Spread: ${sp.w}–${sp.l}${sp.p ? '–' + sp.p : ''} (${pct(sp.w, sp.w + sp.l)}), ${sgn(sp.u, 1)} units. Moneyline: ${mlT.w}–${mlT.l}, ${sgn(mlT.u, 1)} units. Breakeven against the spread at −110 is 52.4%.`;
-  drawChart(); renderBuckets(); renderLog();
+  drawChart(); renderGames();
 }
 
 function series(){
@@ -539,7 +578,7 @@ function drawChart(){
 const chartRO = new ResizeObserver(() => drawChart()); chartRO.observe($('#fig'));
 
 // ---------- edge-size tables
-function renderBuckets(){
+function renderBuckets(rows){
   const sb = [[0, 1, '0–1 pts'], [1, 2, '1–2'], [2, 3, '2–3'], [3, 5, '3–5'], [5, 99, '5+']];
   const mb = [[0, 0.03, '0–3%'], [0.03, 0.06, '3–6%'], [0.06, 0.1, '6–10%'], [0.1, 9, '10%+']];
   const tbl = (cap, head, list, get) => `<table><caption>${cap}</caption><thead><tr><th>${head}</th><th class="r">Bets</th><th class="r">Record</th><th class="r">Win %</th><th class="r">Units</th><th class="r">ROI</th></tr></thead><tbody>${list.map(([a, b, lab]) => {
@@ -555,11 +594,8 @@ function renderBuckets(){
 }
 
 // ---------- game log
-function renderLog(){
-  let list = rows.slice().reverse();
-  if (S.team) list = list.filter(r => r.g.a === S.team || r.g.h === S.team);
-  if (S.show === 'sp') list = list.filter(r => r.gr.sp && r.gr.sp.bet);
-  if (S.show === 'ml') list = list.filter(r => r.gr.ml && r.gr.ml.bet);
+function renderLog(list){
+  list = list.slice().reverse();
   const per = 25, pages = Math.max(1, Math.ceil(list.length / per)); S.page = Math.min(S.page, pages - 1);
   const mark = x => !x || !x.bet ? '<span class="muted">—</span>' : `${esc(x.pick)} ${x.res === 'W' ? '<span class="res-w">✓</span>' : x.res === 'L' ? '<span class="res-l">✗</span>' : '<span class="muted">push</span>'}`;
   const body = list.slice(S.page * per, S.page * per + per).map(({g, gr}) => {
@@ -577,14 +613,166 @@ function renderLog(){
   $('#pageInfo').textContent = `Page ${S.page + 1} of ${pages} · ${list.length} games`;
   $('#prev').disabled = S.page === 0; $('#next').disabled = S.page >= pages - 1;
 }
-$('#prev').addEventListener('click', () => { S.page--; renderLog(); });
-$('#next').addEventListener('click', () => { S.page++; renderLog(); });
+$('#prev').addEventListener('click', () => { S.page--; renderGames(); });
+$('#next').addEventListener('click', () => { S.page++; renderGames(); });
 const teamsSorted = Object.values(D.teams).sort((a, b) => a.name.localeCompare(b.name));
-const allAbbr = [...new Set(D.games.flatMap(g => [g.a, g.h]))].sort();
-$('#fTeam').innerHTML += allAbbr.map(a => `<option value="${esc(a)}">${esc(D.teams[a] ? D.teams[a].name : a)}</option>`).join('');
-$('#fTeam').addEventListener('change', e => { S.team = e.target.value; S.page = 0; renderLog(); });
-$('#fShow').addEventListener('change', e => { S.show = e.target.value; S.page = 0; renderLog(); });
+const teamName = ab => D.teams[ab] ? D.teams[ab].name : ab;
 bindCtl($('#ctlTop')); bindCtl($('#ctlLog'));
+
+// ---------- game filters (shared by Upcoming and Results)
+const FDEF = {team: '', opp: '', side: 'any', role: 'any', spread: 'any', lean: 'any', edge: 0, b2b: 'any', res: 'any', bets: 'all', from: '', to: ''};
+const F = Object.assign({}, FDEF, store.get('flt', {}));
+for (const k of ['team', 'opp']) if (F[k] && !D.teams[F[k]]) F[k] = '';
+let VIEW = store.get('view', 'up') === 'past' ? 'past' : 'up';
+const SPR = {close: [0, 3], mid: [3, 7], big: [7, 10], huge: [10, 99]};
+const teamOpts = any => [['', any], ...teamsSorted.map(t => [t.abbr, t.name])];
+const FIELDS = [
+  ['team', 'Team', () => teamOpts('Any team')],
+  ['opp', 'Opponent', () => teamOpts('Any opponent')],
+  ['side', 'Venue', () => [['any', 'Home or away'], ['home', 'At home'], ['away', 'On the road']], 'team'],
+  ['role', 'Team was the', () => [['any', 'Favorite or underdog'], ['fav', 'Favorite'], ['dog', 'Underdog']], 'team'],
+  ['spread', 'Spread size', () => [['any', 'Any spread'], ['close', 'Under 3'], ['mid', '3 to 6.5'], ['big', '7 to 9.5'], ['huge', '10 or more']]],
+  ['lean', 'Model lean', () => [['any', 'Any lean'], ['fav', 'Leans favorite'], ['dog', 'Leans underdog'], ['upset', 'Picks an upset'], ['home', 'Leans home team'], ['away', 'Leans road team']]],
+  ['edge', 'Model vs. market', () => [[0, 'Any gap'], [1, '1+ points'], [2, '2+ points'], [3, '3+ points'], [5, '5+ points']]],
+  ['b2b', 'Back-to-back', () => [['any', 'Any'], ['either', 'Either team on one'], ['team', 'Team on one'], ['opp', 'Opponent on one'], ['none', 'Neither team']]],
+  ['res', 'Result', () => [['any', 'Any result'], ['cov', 'Model side covered'], ['nocov', 'Model side lost ATS'], ['su', 'Picked the winner'], ['nosu', 'Missed the winner']], 'past'],
+  ['bets', 'Bets', () => [['all', 'All games'], ['sp', 'Spread bets only'], ['ml', 'Moneyline bets only']], 'past'],
+];
+const PRESETS = [
+  ['Model differs by 3+', {edge: 3}], ['Upset picks', {lean: 'upset'}], ['Back-to-backs', {b2b: 'either'}],
+  ['Close spreads', {spread: 'close'}], ['Big favorites', {spread: 'huge'}],
+  ['Last 14 days', () => ({from: localYMD(new Date(Date.now() - 14 * 864e5)), _view: 'past'})],
+  ['Model misses', {res: 'nocov', _view: 'past'}],
+];
+const firstDay = D.games.length ? D.games[0].d : '', lastDay = D.upcoming.length ? D.upcoming[D.upcoming.length - 1].d : '';
+function buildFilters(){
+  $('#fgrid').innerHTML = FIELDS.map(([k, lab, opts]) => `<label data-f="${k}"><span>${lab}</span><select data-k="${k}">${opts().map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join('')}</select></label>`).join('')
+    + `<label data-f="from"><span>From</span><input type="date" data-k="from" min="${firstDay}" max="${lastDay}"></label><label data-f="to"><span>To</span><input type="date" data-k="to" min="${firstDay}" max="${lastDay}"></label>`;
+  $('#presets').innerHTML = '<span class="lbl">Quick filters</span>' + PRESETS.map(([t], i) => `<button type="button" class="pchip" data-p="${i}">${esc(t)}</button>`).join('');
+}
+function syncFilters(){
+  for (const el of document.querySelectorAll('#fgrid [data-k]')){
+    const k = el.dataset.k, f = FIELDS.find(x => x[0] === k), need = f && f[3];
+    el.value = String(F[k]);
+    el.disabled = (need === 'team' && !F.team) || (need === 'past' && VIEW !== 'past');
+    if (k === 'b2b') for (const o of el.options) o.disabled = (o.value === 'team' || o.value === 'opp') && !F.team;
+    el.closest('label').classList.toggle('on', String(F[k]) !== String(FDEF[k]) && !el.disabled);
+    el.closest('label').hidden = need === 'past' && VIEW !== 'past';
+  }
+  const chips = [];
+  for (const [k, lab, opts, need] of FIELDS){
+    if (String(F[k]) === String(FDEF[k]) || (need === 'team' && !F.team) || (need === 'past' && VIEW !== 'past')) continue;
+    const o = opts().find(([v]) => String(v) === String(F[k]));
+    chips.push([k, `${lab}: ${o ? o[1] : F[k]}`]);
+  }
+  if (F.from) chips.push(['from', 'From ' + shortDay(F.from)]);
+  if (F.to) chips.push(['to', 'To ' + shortDay(F.to)]);
+  $('#activeF').innerHTML = chips.length
+    ? chips.map(([k, t]) => `<span class="chipx">${esc(t)}<button type="button" data-clear="${k}" aria-label="Remove filter ${esc(t)}">×</button></span>`).join('') + '<button type="button" class="linkbtn" data-clear="*">Clear all</button>'
+    : '<span class="none">No filters: showing every game.</span>';
+  $('#ftoggle').textContent = chips.length ? `Filters (${chips.length})` : 'Filters';
+  document.querySelectorAll('.tabs button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.view === VIEW)));
+  store.set('flt', F); store.set('view', VIEW);
+}
+const sideB2B = (g, past) => past ? (g.b2 || [0, 0]) : [g.ctx && g.ctx.b2b_a ? 1 : 0, g.ctx && g.ctx.b2b_h ? 1 : 0];
+function matches(g, past, gr){
+  const sp = g.sp != null ? g.sp : (g.so != null ? g.so : null);
+  if (F.team && g.a !== F.team && g.h !== F.team) return false;
+  if (F.opp){ if (F.team ? !((g.a === F.team && g.h === F.opp) || (g.h === F.team && g.a === F.opp)) : (g.a !== F.opp && g.h !== F.opp)) return false; }
+  if (F.team && F.side !== 'any' && (F.side === 'home') !== (g.h === F.team)) return false;
+  if (F.team && F.role !== 'any'){ if (sp == null || Math.abs(sp) < 0.05) return false; if ((F.role === 'fav') !== ((g.h === F.team) === (sp < 0))) return false; }
+  if (F.spread !== 'any'){ if (sp == null) return false; const a = Math.abs(sp), [lo, hi] = SPR[F.spread]; if (a < lo || a >= hi) return false; }
+  const edge = g.mm != null && sp != null ? g.mm + sp : null;
+  if (Number(F.edge) > 0 && (edge == null || Math.abs(edge) < Number(F.edge))) return false;
+  if (F.lean !== 'any'){
+    if (edge == null || Math.abs(edge) < 0.05) return false;
+    const homeFav = sp < 0, noFav = Math.abs(sp) < 0.05;
+    if (F.lean === 'home' && !(edge > 0)) return false;
+    if (F.lean === 'away' && !(edge < 0)) return false;
+    if (F.lean === 'fav' && (noFav || (edge > 0) !== homeFav)) return false;
+    if (F.lean === 'dog' && (noFav || (edge > 0) === homeFav)) return false;
+    if (F.lean === 'upset' && (noFav || (g.mm > 0) === homeFav)) return false;
+  }
+  if (F.b2b !== 'any'){
+    const b = sideB2B(g, past), either = b[0] || b[1];
+    if (F.b2b === 'either' && !either) return false;
+    if (F.b2b === 'none' && either) return false;
+    if (F.b2b === 'team' && !(F.team && b[g.h === F.team ? 1 : 0])) return false;
+    if (F.b2b === 'opp' && !(F.team && b[g.h === F.team ? 0 : 1])) return false;
+  }
+  if (F.from && g.d < F.from) return false;
+  if (F.to && g.d > F.to) return false;
+  if (past){
+    const margin = g.hs - g.as;
+    if (F.res === 'cov' || F.res === 'nocov'){
+      if (edge == null || Math.abs(edge) < 0.05) return false;
+      const cover = margin + sp; if (cover === 0) return false;
+      if ((F.res === 'cov') !== ((edge > 0) === (cover > 0))) return false;
+    }
+    if (F.res === 'su' || F.res === 'nosu'){ if (g.wp == null) return false; if ((F.res === 'su') !== ((g.wp > 0.5) === (margin > 0))) return false; }
+    if (F.bets === 'sp' && !(gr.sp && gr.sp.bet)) return false;
+    if (F.bets === 'ml' && !(gr.ml && gr.ml.bet)) return false;
+  }
+  return true;
+}
+function renderGames(){
+  syncFilters();
+  const up = D.upcoming.filter(g => g.state !== 'post' && matches(g, false));
+  const past = rows.filter(r => matches(r.g, true, r.gr));
+  $('#nUp').textContent = up.length; $('#nPast').textContent = past.length;
+  $('#viewUp').hidden = VIEW !== 'up'; $('#viewPast').hidden = VIEW !== 'past';
+  const card = (k, v, s) => `<div>${esc(k)}<b>${v}</b>${s ? `<span>${s}</span>` : ''}</div>`;
+  if (VIEW === 'up'){
+    const lined = up.filter(g => g.sp != null && g.mm != null);
+    const big = lined.filter(g => Math.abs(g.mm + g.sp) >= 2).length;
+    const upset = lined.filter(g => Math.abs(g.sp) >= 0.05 && (g.mm > 0) !== (g.sp < 0)).length;
+    const b2bs = up.filter(g => { const b = sideB2B(g, false); return b[0] || b[1]; }).length;
+    $('#gsum').innerHTML = card('Games', up.length) + card('With a market line', lined.length) + card('Model differs by 2+', big) + card('Upset picks', upset) + card('Back-to-back games', b2bs);
+    renderBoardList(up);
+  } else {
+    const sp = tally(past, 'sp'), mlT = tally(past, 'ml');
+    let cw = 0, cl = 0, su = 0, sn = 0, em = 0, ek = 0, en = 0;
+    for (const {g, gr} of past){
+      const margin = gr.margin;
+      if (g.sp != null && g.mm != null){
+        const e = g.mm + g.sp, c = margin + g.sp;
+        if (Math.abs(e) >= 0.05 && c !== 0){ if ((e > 0) === (c > 0)) cw++; else cl++; }
+        em += Math.abs(margin - g.mm); ek += Math.abs(margin + g.sp); en++;
+      }
+      if (g.wp != null){ sn++; if ((g.wp > 0.5) === (margin > 0)) su++; }
+    }
+    $('#gsum').innerHTML = card('Games', past.length)
+      + card('Spread bets', `${sp.w}–${sp.l}${sp.p ? '–' + sp.p : ''}`, `${units(sp.u)} · ROI ${sgn(100 * sp.roi, 1)}%`)
+      + card('Moneyline bets', `${mlT.w}–${mlT.l}`, `${units(mlT.u)} · ROI ${sgn(100 * mlT.roi, 1)}%`)
+      + card('Model side, every game', pct(cw, cw + cl), `${cw}–${cl} against the spread`)
+      + card('Winners picked', pct(su, sn), `${su} of ${sn}`)
+      + card('Average miss', en ? (em / en).toFixed(1) : '—', en ? `market ${(ek / en).toFixed(1)} · points` : '');
+    renderBuckets(past); renderLog(past);
+  }
+}
+function setView(v){ VIEW = v; S.page = 0; renderGames(); }
+document.querySelector('.tabs').addEventListener('click', e => { const b = e.target.closest('button[data-view]'); if (b) setView(b.dataset.view); });
+document.addEventListener('click', e => { const a = e.target.closest('a[data-view]'); if (a) setView(a.dataset.view); });
+$('#fgrid').addEventListener('change', e => {
+  const el = e.target.closest('[data-k]'); if (!el) return;
+  const k = el.dataset.k; F[k] = k === 'edge' ? Number(el.value) : el.value;
+  if (k === 'team' && !F.team){ F.side = 'any'; F.role = 'any'; if (F.b2b === 'team' || F.b2b === 'opp') F.b2b = 'any'; }
+  if (F.team && F.team === F.opp) F.opp = '';
+  S.page = 0; renderGames();
+});
+$('#activeF').addEventListener('click', e => {
+  const b = e.target.closest('[data-clear]'); if (!b) return;
+  if (b.dataset.clear === '*') Object.assign(F, FDEF); else F[b.dataset.clear] = FDEF[b.dataset.clear];
+  if (!F.team){ F.side = 'any'; F.role = 'any'; }
+  S.page = 0; renderGames();
+});
+$('#presets').addEventListener('click', e => {
+  const b = e.target.closest('[data-p]'); if (!b) return;
+  let p = PRESETS[Number(b.dataset.p)][1]; p = typeof p === 'function' ? p() : {...p};
+  if (p._view){ VIEW = p._view; delete p._view; }
+  Object.assign(F, p); S.page = 0; renderGames();
+});
+$('#ftoggle').addEventListener('click', () => { const f = $('#filters'), open = f.classList.toggle('collapsed') === false; $('#ftoggle').setAttribute('aria-expanded', String(open)); });
 
 // ---------- upcoming board + tonight
 const b2b = (g, side) => g.ctx && g.ctx['b2b_' + side] ? ' <span class="tag" title="Second night of a back-to-back">B2B</span>' : '';
@@ -599,8 +787,7 @@ function newsTxt(g){
   const f = g.news.filter(n => n.fresh);
   return f.length ? f.slice(0, 3).map(n => `${esc(n.team)} <b>${esc(n.n)}</b> ${esc(n.st || '?')} ${Math.round(100 * n.p)}% <span class="nw">(${sgn(n.imp, 1)})</span>`).join('<br>') : 'No new absences';
 }
-function renderBoard(){
-  const up = D.upcoming.filter(g => g.state !== 'post');
+function renderBoardList(up){
   const byDay = new Map(); for (const g of up){ if (!byDay.has(g.d)) byDay.set(g.d, []); byDay.get(g.d).push(g); }
   const today = localYMD(new Date());
   let html = '';
@@ -620,7 +807,12 @@ function renderBoard(){
         <tr class="mins" id="m${esc(g.id)}" hidden><td colspan="7"><div class="cv mgrid">${[['a', g.a], ['h', g.h]].map(([k, ab]) => `<table class="mini"><thead><tr><th>${esc(ab)} projected</th><th class="r">Min</th><th class="r">Off</th><th class="r">Def</th></tr></thead><tbody>${g.min[k].map(r => `<tr><td>${esc(r[0])}${r[4] < 0.999 ? ` <span class="st">${Math.round(100 * r[4])}%</span>` : ''}${r[5] ? ` <span class="st" title="${esc(r[5])}">returning</span>` : ''}</td><td class="r">${r[1].toFixed(0)}</td><td class="r">${sgn(r[2])}</td><td class="r">${sgn(r[3])}</td></tr>`).join('')}</tbody></table>`).join('')}</div></td></tr>`;
     }).join('')}</tbody></table></div>`;
   }
-  $('#board').innerHTML = html || '<p class="empty">No games scheduled in the next seven days.</p>';
+  $('#board').innerHTML = html || `<p class="empty">${D.upcoming.some(g => g.state !== 'post') ? 'No upcoming games match these filters.' : 'No games scheduled in the next seven days.'}</p>`;
+}
+function renderTonight(){
+  const byDay = new Map(); for (const g of D.upcoming.filter(g => g.state !== 'post')){ if (!byDay.has(g.d)) byDay.set(g.d, []); byDay.get(g.d).push(g); }
+  for (const l of byDay.values()) l.sort((a, b) => a.t.localeCompare(b.t));
+  const today = localYMD(new Date());
   const first = [...byDay.keys()][0];
   if (first){
     $('#tonightTitle').textContent = first === today ? 'Tonight' : dayTxt(first);
@@ -636,7 +828,13 @@ $('#board').addEventListener('click', e => {
 });
 
 // ---------- matchup lab
-const L = { a: null, h: null, venue: 'home', set: {}, ctx: null, b2bA: false, b2bH: false };
+const PL = new Map();   // every rostered player in the league: id -> {p, t}
+for (const t of Object.values(D.teams)) for (const p of t.roster) PL.set(p.id, {p, t: t.abbr});
+const fold = x => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const blankSide = () => ({add: [], drop: {}, empty: false});
+const L = { a: null, h: null, venue: 'home', set: {}, ctx: null, b2bA: false, b2bH: false, side: {a: blankSide(), h: blankSide()}, q: {a: '', h: ''} };
+const other = k => k === 'a' ? 'h' : 'a';
+const abOf = k => k === 'a' ? L.a : L.h;
 function miles(a, b){
   const A = (M.arenas || {})[a], B = (M.arenas || {})[b]; if (!A || !B || a === b) return 0;
   const r = Math.PI / 180, c = Math.sin(A[0] * r) * Math.sin(B[0] * r) + Math.cos(A[0] * r) * Math.cos(B[0] * r) * Math.cos((B[1] - A[1]) * r);
@@ -662,51 +860,138 @@ function schedNote(A, H, c, pts){
 }
 const opt = t => `<option value="${esc(t.abbr)}">${esc(t.name)} (${esc(t.rec)})</option>`;
 $('#labA').innerHTML = teamsSorted.map(opt).join(''); $('#labH').innerHTML = teamsSorted.map(opt).join('');
-function probFor(t){ return p => { const s = L.set[t.abbr + ':' + p.id]; return s === 'in' ? 1 : s === 'out' ? 0 : p.p; }; }
+function sideTeam(k){
+  const base = D.teams[abOf(k)], c = L.side[k], o = L.side[other(k)];
+  const added = c.add.filter(id => PL.has(id) && (c.empty || !base.byId.has(id))).map(id => ({...PL.get(id).p, from: PL.get(id).t, l: 0}));
+  const roster = (c.empty ? [] : base.roster).concat(added);
+  const gone = new Set(c.empty ? [] : base.roster.filter(p => c.drop[p.id] || o.add.includes(p.id)).map(p => p.id));
+  const T = {abbr: base.abbr, short: c.empty ? (k === 'a' ? 'Away' : 'Home') : base.abbr,
+             name: c.empty ? (k === 'a' ? 'Your away team' : 'Your home team') : base.name, rec: c.empty ? '' : base.rec,
+             pace: c.empty ? M.league_pace : base.pace, roster, gone, added: added.length,
+             changed: c.empty || added.length > 0 || gone.size > 0};
+  T.byId = new Map(roster.map(p => [p.id, p]));
+  return T;
+}
+const probFor = (k, T) => p => { if (T.gone.has(p.id)) return 0; const s = L.set[k + ':' + p.id]; return s === 'in' ? 1 : s === 'out' ? 0 : p.from ? 1 : p.p; };
+const realProb = k => p => { const s = L.set[k + ':' + p.id]; return s === 'in' ? 1 : s === 'out' ? 0 : p.p; };
+const favTxt = (r, H, A) => Math.abs(r.margin) < 0.05 ? 'Pick’em' : `${r.margin > 0 ? (H.short || H.abbr) : (A.short || A.abbr)} by ${Math.abs(r.margin).toFixed(1)}`;
 function renderLab(){
-  const A = D.teams[L.a], H = D.teams[L.h];
-  if (!A || !H){ $('#labRes').innerHTML = '<p class="empty">Team data unavailable.</p>'; return; }
+  const A0 = D.teams[L.a], H0 = D.teams[L.h];
+  if (!A0 || !H0){ $('#labRes').innerHTML = '<p class="empty">Team data unavailable.</p>'; return; }
   $('#labA').value = L.a; $('#labH').value = L.h;
   document.querySelectorAll('#venue button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === L.venue)));
-  if (L.a === L.h){ $('#labRes').innerHTML = '<p class="empty">Pick two different teams.</p>'; $('#rosA').innerHTML = $('#rosH').innerHTML = ''; return; }
   document.getElementById('b2bA').checked = L.b2bA; document.getElementById('b2bH').checked = L.b2bH;
-  const c = labCtx();
-  const r = predict(M, H, A, probFor(H), probFor(A), L.venue === 'neutral', c);
-  const fav = r.margin >= 0 ? H : A, by = Math.abs(r.margin);
-  const g = D.upcoming.find(u => u.a === L.a && u.h === L.h && u.state !== 'post' && u.sp != null);
-  let mkt = '<span class="mkt">No market line for this matchup in the next week.</span>';
-  if (g){ const e = r.margin + g.sp; mkt = `<span class="mkt">${esc(dayTxt(g.d))} market: <b>${esc(mktFav(g))}</b>, total ${g.tt ?? '—'}. ${Math.abs(e) < 0.05 ? 'No lean.' : `Model leans <b>${esc(e > 0 ? H.abbr + ' ' + lineTxt(g.sp) : A.abbr + ' ' + lineTxt(-g.sp))}</b> by ${Math.abs(e).toFixed(1)}.`}</span>`; }
-  $('#labRes').innerHTML = `<div class="muted" style="font-size:14px;font-weight:600">${esc(A.name)} at ${esc(H.name)}${L.venue === 'neutral' ? ' · neutral floor' : ''}</div>
-    <div class="big">${by < 0.05 ? 'Pick’em' : esc(fav.abbr) + ' by ' + by.toFixed(1)}</div>
-    <div><div class="wplab"><span>${esc(A.abbr)} ${Math.round(100 * (1 - r.wp))}%</span><span>${esc(H.abbr)} ${Math.round(100 * r.wp)}%</span></div><div class="wpbig" aria-hidden="true"><span style="width:${100 - 100 * r.wp}%;background:var(--s2)"></span><span style="width:${100 * r.wp}%;background:var(--s1)"></span></div></div>
-    <div class="resrow"><div>Spread<b>${esc(H.abbr)} ${lineTxt(-r.margin)}</b></div><div>Total<b>${r.total.toFixed(1)}</b></div><div>Fair moneyline<b>${esc(H.abbr)} ${ml(fairML(r.wp))}</b></div><div>&nbsp;<b>${esc(A.abbr)} ${ml(fairML(1 - r.wp))}</b></div></div>${schedNote(A, H, c, r.sched)}${mkt}`;
-  const ros = (T, minMap) => {
-    const list = T.roster.slice().sort((x, y) => (minMap.get(y.id) || 0) - (minMap.get(x.id) || 0) || y.b - x.b).filter(p => p.b >= 1 || minMap.get(p.id) > 0.5 || p.p < 1);
-    return `<h3>${esc(T.name)} <span class="muted" style="font-size:16px;font-weight:700">${esc(T.rec)}</span></h3><div class="scroll"><table><thead><tr><th>Player</th><th>Plays?</th><th>Minutes</th><th class="r od">Off</th><th class="r od">Def</th></tr></thead><tbody>${list.map(p => {
-      const key = T.abbr + ':' + p.id, s = L.set[key] || 'auto', m = minMap.get(p.id) || 0;
-      const st = (p.p < 0.999 ? `<span class="st" title="${esc(p.note)}">${esc(p.st || 'inj')} ${Math.round(100 * p.p)}%</span>` : '') + (p.ret && (s === 'in' || (s === 'auto' && p.p > 0)) ? `<span class="st" title="${esc(p.ret)}">returning</span>` : '');
-      return `<tr><td class="pl">${esc(p.n)} <small>${esc(p.pos)}</small>${st}</td>
-        <td><span class="tri" role="group" aria-label="${esc(p.n)} plays">${['auto', 'in', 'out'].map(v => `<button type="button" data-k="${esc(key)}" data-v="${v}" aria-pressed="${s === v}">${v === 'auto' ? 'Auto' : v === 'in' ? 'In' : 'Out'}</button>`).join('')}</span></td>
-        <td><div class="mbar"><em>${m.toFixed(0)}</em><span style="width:${Math.min(100, m / 40 * 100) * 0.9}px"></span></div></td>
-        <td class="r od">${sgn(p.O)}</td><td class="r od">${sgn(p.D)}</td></tr>`; }).join('')}</tbody></table></div>`;
+  const A = sideTeam('a'), H = sideTeam('h'), c = labCtx();
+  const pa = probFor('a', A), ph = probFor('h', H);
+  const nA = A.roster.filter(p => pa(p) > 0).length, nH = H.roster.filter(p => ph(p) > 0).length;
+  let r = null;
+  if (L.a === L.h && !L.side.a.empty && !L.side.h.empty){
+    $('#labRes').innerHTML = '<p class="empty">Pick two different teams, or press “Start empty” on one side to build your own team.</p>';
+  } else if (nA < 5 || nH < 5){
+    const need = [[A, nA], [H, nH]].filter(([, n]) => n < 5).map(([T, n]) => `${esc(T.name)} has ${n}`).join(' and ');
+    $('#labRes').innerHTML = `<p class="empty">Each side needs at least five available players. ${need}. Add players with the search box under each roster.</p>`;
+  } else {
+    r = predict(M, H, A, ph, pa, L.venue === 'neutral', c);
+    let mkt = '';
+    if (A.changed || H.changed){
+      if (L.a !== L.h){
+        const base = predict(M, H0, A0, realProb('h'), realProb('a'), L.venue === 'neutral', c);
+        const d = r.margin - base.margin;
+        mkt = `<span class="mkt">Real rosters: <b>${esc(favTxt(base, H0, A0))}</b>. Your roster changes are worth <b>${Math.abs(d) < 0.05 ? 'nothing' : esc((d > 0 ? H.short : A.short) + ' +' + Math.abs(d).toFixed(1))}</b> points.</span>`;
+      }
+    } else {
+      const g = D.upcoming.find(u => u.a === L.a && u.h === L.h && u.state !== 'post' && u.sp != null);
+      mkt = '<span class="mkt">No market line for this matchup in the next week.</span>';
+      if (g){ const e = r.margin + g.sp; mkt = `<span class="mkt">${esc(dayTxt(g.d))} market: <b>${esc(mktFav(g))}</b>, total ${g.tt ?? '—'}. ${Math.abs(e) < 0.05 ? 'No lean.' : `Model leans <b>${esc(e > 0 ? H.abbr + ' ' + lineTxt(g.sp) : A.abbr + ' ' + lineTxt(-g.sp))}</b> by ${Math.abs(e).toFixed(1)}.`}</span>`; }
+    }
+    $('#labRes').innerHTML = `<div class="muted" style="font-size:14px;font-weight:600">${esc(A.name)} at ${esc(H.name)}${L.venue === 'neutral' ? ' · neutral floor' : ''}${A.changed || H.changed ? ' · what-if rosters' : ''}</div>
+      <div class="big">${esc(favTxt(r, H, A))}</div>
+      <div><div class="wplab"><span>${esc(A.short)} ${Math.round(100 * (1 - r.wp))}%</span><span>${esc(H.short)} ${Math.round(100 * r.wp)}%</span></div><div class="wpbig" aria-hidden="true"><span style="width:${100 - 100 * r.wp}%;background:var(--s2)"></span><span style="width:${100 * r.wp}%;background:var(--s1)"></span></div></div>
+      <div class="resrow"><div>Spread<b>${esc(H.short)} ${lineTxt(-r.margin)}</b></div><div>Total<b>${r.total.toFixed(1)}</b></div><div>Fair moneyline<b>${esc(H.short)} ${ml(fairML(r.wp))}</b></div><div>&nbsp;<b>${esc(A.short)} ${ml(fairML(1 - r.wp))}</b></div></div>${L.side.a.empty || L.side.h.empty ? '' : schedNote(A, H, c, r.sched)}${mkt}`;
+  }
+  const ros = (k, T, minMap) => {
+    const prob = probFor(k, T);
+    const list = T.roster.filter(p => !T.gone.has(p.id))
+      .sort((x, y) => (minMap.get(y.id) || 0) - (minMap.get(x.id) || 0) || y.b - x.b)
+      .filter(p => p.from || p.b >= 1 || (minMap.get(p.id) || 0) > 0.5 || p.p < 1 || L.set[k + ':' + p.id]);
+    const goneList = [...T.gone].map(id => T.byId.get(id)).filter(Boolean);
+    const moved = new Set(L.side[other(k)].add);
+    const rowsH = list.map(p => {
+      const key = k + ':' + p.id, s = L.set[key] || 'auto', m = minMap.get(p.id) || 0;
+      const st = (p.p < 0.999 && !p.from ? `<span class="st" title="${esc(p.note)}">${esc(p.st || 'inj')} ${Math.round(100 * p.p)}%</span>` : '') + (p.ret && (s === 'in' || (s === 'auto' && prob(p) > 0)) ? `<span class="st" title="${esc(p.ret)}">returning</span>` : '');
+      return `<tr><td class="pl">${esc(p.n)} <small>${esc(p.pos)}</small>${p.from ? `<span class="from">from ${esc(p.from)}</span>` : ''}${st}<small class="mn"> · ${m.toFixed(0)} min</small></td>
+        <td class="nw"><span class="tri" role="group" aria-label="${esc(p.n)} plays">${['auto', 'in', 'out'].map(v => `<button type="button" data-k="${esc(key)}" data-v="${v}" aria-pressed="${s === v}">${v === 'auto' ? 'Auto' : v === 'in' ? 'In' : 'Out'}</button>`).join('')}</span><button class="rm" type="button" data-rm="${esc(p.id)}" data-side="${k}" aria-label="Remove ${esc(p.n)} from this roster" title="Remove from this roster">×</button></td>
+        <td class="mcol"><div class="mbar"><em>${m.toFixed(0)}</em><span style="width:${Math.min(100, m / 40 * 100) * 0.9}px"></span></div></td>
+        <td class="r od">${sgn(p.O)}</td><td class="r od">${sgn(p.D)}</td></tr>`; }).join('');
+    return `<div class="roshead"><h3>${esc(T.name)} <span class="muted" style="font-size:16px;font-weight:700">${esc(T.rec)}</span>${T.changed ? '<span class="from">edited</span>' : ''}</h3>
+        <div class="rosbtns"><button class="btn" type="button" data-act="empty" data-side="${k}">Start empty</button><button class="btn" type="button" data-act="reset" data-side="${k}"${T.changed ? '' : ' disabled'}>Real roster</button></div></div>
+      <div class="addp"><input type="search" class="addq" data-side="${k}" placeholder="Add any player from any team…" aria-label="Add a player to ${esc(T.name)}" value="${esc(L.q[k])}" autocomplete="off"><div class="sugg" id="sugg${k}"></div></div>
+      <div class="scroll"><table><thead><tr><th>Player</th><th>Plays?</th><th class="mcol">Minutes</th><th class="r od">Off</th><th class="r od">Def</th></tr></thead><tbody>${rowsH || '<tr><td colspan="5" class="empty">No players yet. Search above to add anyone in the league.</td></tr>'}</tbody></table></div>
+      ${goneList.length ? `<div class="gone">Not on this roster: ${goneList.map(p => esc(p.n) + (moved.has(p.id) ? ' (moved)' : '')).join(', ')} <button type="button" class="linkbtn" data-act="restore" data-side="${k}">Bring back</button></div>` : ''}`;
   };
-  $('#rosA').innerHTML = ros(A, r.minA); $('#rosH').innerHTML = ros(H, r.minH);
-  store.set('lab', {a: L.a, h: L.h, venue: L.venue});
+  $('#rosA').innerHTML = ros('a', A, r ? r.minA : new Map()); $('#rosH').innerHTML = ros('h', H, r ? r.minH : new Map());
+  renderSugg('a'); renderSugg('h');
+  store.set('lab', {a: L.a, h: L.h, venue: L.venue, side: L.side, set: L.set});
 }
+function renderSugg(k){
+  const el = document.getElementById('sugg' + k); if (!el) return;
+  const q = fold(L.q[k]).trim();
+  if (q.length < 2){ el.innerHTML = ''; return; }
+  const T = sideTeam(k), have = new Set(T.roster.filter(p => !T.gone.has(p.id)).map(p => p.id));
+  const hits = [...PL.values()].filter(({p}) => !have.has(p.id) && fold(p.n).includes(q))
+    .sort((x, y) => (fold(y.p.n).startsWith(q) - fold(x.p.n).startsWith(q)) || (y.p.O + y.p.D) - (x.p.O + x.p.D)).slice(0, 8);
+  el.innerHTML = hits.length ? hits.map(({p, t}) => `<button type="button" data-addid="${esc(p.id)}" data-side="${k}"><span><b>${esc(p.n)}</b> <small>${esc(p.pos)}</small></span><small>${esc(teamName(t))} · net ${sgn(p.O + p.D)}${p.p < 0.999 ? ' · ' + esc(p.st || 'inj') : ''}</small></button>`).join('')
+    : '<span class="muted" style="font-size:13px">No player by that name on a current roster.</span>';
+}
+function addPlayer(k, id){
+  const c = L.side[k], o = L.side[other(k)], base = D.teams[abOf(k)];
+  o.add = o.add.filter(x => x !== id); delete L.set[other(k) + ':' + id];
+  if (!c.empty && base.byId.has(id)) delete c.drop[id];
+  else if (!c.add.includes(id)) c.add.push(id);
+  L.set[k + ':' + id] = 'in';
+}
+function removePlayer(k, id){
+  const c = L.side[k];
+  if (c.add.includes(id)) c.add = c.add.filter(x => x !== id); else c.drop[id] = true;
+  delete L.set[k + ':' + id];
+}
+const clearSet = k => { for (const key of Object.keys(L.set)) if (key.startsWith(k + ':')) delete L.set[key]; };
+function focusAdd(k){ const el = document.querySelector(`.addq[data-side="${k}"]`); if (el) el.focus(); }
 function openLab(a, h, ctx){
-  L.a = a; L.h = h; L.set = {}; L.venue = 'home'; L.ctx = ctx || null;
+  L.a = a; L.h = h; L.set = {}; L.venue = 'home'; L.ctx = ctx || null; L.side = {a: blankSide(), h: blankSide()}; L.q = {a: '', h: ''};
   L.b2bA = !!(ctx && ctx.b2b_a); L.b2bH = !!(ctx && ctx.b2b_h);
   renderLab(); document.getElementById('lab').scrollIntoView({behavior: 'smooth', block: 'start'});
 }
 const freshPick = () => { L.ctx = null; L.b2bA = L.b2bH = false; };
-$('#labA').addEventListener('change', e => { L.a = e.target.value; freshPick(); renderLab(); });
-$('#labH').addEventListener('change', e => { L.h = e.target.value; freshPick(); renderLab(); });
-$('#swap').addEventListener('click', () => { [L.a, L.h] = [L.h, L.a]; [L.b2bA, L.b2bH] = [L.b2bH, L.b2bA]; L.ctx = null; renderLab(); });
+$('#labA').addEventListener('change', e => { L.a = e.target.value; L.side.a = blankSide(); clearSet('a'); freshPick(); renderLab(); });
+$('#labH').addEventListener('change', e => { L.h = e.target.value; L.side.h = blankSide(); clearSet('h'); freshPick(); renderLab(); });
+$('#swap').addEventListener('click', () => {
+  [L.a, L.h] = [L.h, L.a]; [L.b2bA, L.b2bH] = [L.b2bH, L.b2bA]; [L.side.a, L.side.h] = [L.side.h, L.side.a]; [L.q.a, L.q.h] = [L.q.h, L.q.a];
+  const ns = {}; for (const [key, v] of Object.entries(L.set)) ns[(key[0] === 'a' ? 'h' : 'a') + key.slice(1)] = v; L.set = ns;
+  L.ctx = null; renderLab();
+});
 $('#venue').addEventListener('click', e => { const b = e.target.closest('button'); if (b && b.dataset.v !== L.venue){ L.venue = b.dataset.v; L.ctx = null; renderLab(); } });
 $('#b2bA').addEventListener('change', e => { L.b2bA = e.target.checked; renderLab(); });
 $('#b2bH').addEventListener('change', e => { L.b2bH = e.target.checked; renderLab(); });
 $('#labReset').addEventListener('click', () => { L.set = {}; renderLab(); });
-document.querySelector('.rosters').addEventListener('click', e => { const b = e.target.closest('button[data-k]'); if (!b) return; if (b.dataset.v === 'auto') delete L.set[b.dataset.k]; else L.set[b.dataset.k] = b.dataset.v; renderLab(); });
+$('#labRealRosters').addEventListener('click', () => { L.side = {a: blankSide(), h: blankSide()}; L.set = {}; L.q = {a: '', h: ''}; renderLab(); });
+const rosEl = document.querySelector('.rosters');
+rosEl.addEventListener('click', e => {
+  const t = e.target.closest('button'); if (!t) return;
+  if (t.dataset.k){ if (t.dataset.v === 'auto') delete L.set[t.dataset.k]; else L.set[t.dataset.k] = t.dataset.v; renderLab(); return; }
+  const k = t.dataset.side; if (!k) return;
+  if (t.dataset.rm){ removePlayer(k, t.dataset.rm); renderLab(); return; }
+  if (t.dataset.addid){ addPlayer(k, t.dataset.addid); L.q[k] = ''; renderLab(); focusAdd(k); return; }
+  const c = L.side[k];
+  if (t.dataset.act === 'empty'){ L.side[k] = {add: [], drop: {}, empty: true}; clearSet(k); renderLab(); focusAdd(k); }
+  else if (t.dataset.act === 'reset'){ L.side[k] = blankSide(); clearSet(k); L.q[k] = ''; renderLab(); }
+  else if (t.dataset.act === 'restore'){ const base = D.teams[abOf(k)]; c.drop = {}; const o = L.side[other(k)]; o.add = o.add.filter(id => !base.byId.has(id)); renderLab(); }
+});
+rosEl.addEventListener('input', e => { const el = e.target.closest('.addq'); if (!el) return; L.q[el.dataset.side] = el.value; renderSugg(el.dataset.side); });
+rosEl.addEventListener('keydown', e => {
+  const el = e.target.closest('.addq'); if (!el || e.key !== 'Enter') return;
+  const b = document.querySelector(`#sugg${el.dataset.side} button`); if (b){ e.preventDefault(); b.click(); }
+});
 
 // ---------- ratings
 function renderTeams(){
@@ -728,9 +1013,16 @@ $('#psearch').addEventListener('input', () => { S.pshow = 25; renderPlayers(); }
 $('#pmore').addEventListener('click', () => { S.pshow += 25; renderPlayers(); });
 
 // ---------- boot
-renderSeason(); renderBoard(); renderTeams(); renderPlayers();
+buildFilters(); renderSeason(); renderTonight(); renderTeams(); renderPlayers();
 const saved = store.get('lab', null), firstGame = D.upcoming.find(g => g.state !== 'post');
-if (saved && D.teams[saved.a] && D.teams[saved.h]){ L.a = saved.a; L.h = saved.h; L.venue = saved.venue || 'home'; }
+if (saved && D.teams[saved.a] && D.teams[saved.h]){
+  L.a = saved.a; L.h = saved.h; L.venue = saved.venue === 'neutral' ? 'neutral' : 'home';
+  for (const k of ['a', 'h']){
+    const sd = saved.side && saved.side[k];
+    if (sd) L.side[k] = {add: (sd.add || []).filter(id => PL.has(id)), drop: sd.drop || {}, empty: !!sd.empty};
+  }
+  if (saved.set && typeof saved.set === 'object') for (const [key, v] of Object.entries(saved.set)) if (/^[ah]:/.test(key) && (v === 'in' || v === 'out')) L.set[key] = v;
+}
 else if (firstGame && D.teams[firstGame.a] && D.teams[firstGame.h]){ L.a = firstGame.a; L.h = firstGame.h; L.ctx = firstGame.ctx || null; L.b2bA = !!(L.ctx && L.ctx.b2b_a); L.b2bH = !!(L.ctx && L.ctx.b2b_h); }
 else { L.a = teamsSorted[0] && teamsSorted[0].abbr; L.h = teamsSorted[1] && teamsSorted[1].abbr; }
 renderLab();
