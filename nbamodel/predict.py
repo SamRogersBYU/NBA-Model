@@ -1,12 +1,15 @@
 """Live predictions for a slate: current rosters + injury news + market lines."""
+import re
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timezone
 
 import pandas as pd
 
-from . import config, espn, injuries, parse, ratings, store
+from . import config, espn, injuries, nbareport, parse, ratings, schedule, store
 from .minutes import MinutesBook
 from .model import PaceBook, TeamInput, player_impact, predict_game
+
+RESTRICTION_RE = re.compile(r"minutes? (restriction|limit)|limited minutes|minutes cap|on a minutes", re.I)
 
 
 TEAM_NAMES: dict[str, str] = {}      # team_id -> "Denver Nuggets" (filled by fetch_rosters)
@@ -55,6 +58,41 @@ class Slate:
         for ros in self.rosters.values():
             self.pos.update({pid: v["pos"] for pid, v in ros.items() if v.get("pos") and pid not in self.pos})
         self.inj: dict[str, dict] = {}
+        self.injury_source = "ESPN"
+        self.sched_events: dict[str, dict] = {}     # upcoming games seen so far (for rest/travel)
+        self.abbr_id = dict(zip(self.games_hist.home_abbr, self.games_hist.home_id))
+
+    def _official_rows(self, day: date) -> list[dict]:
+        """Official NBA designations for games on `day`, matched to player ids."""
+        if not (config.USE_NBA_REPORT and self.live):
+            return []
+        rows, label = nbareport.fetch_latest(self.log)
+        if not rows:
+            return []
+        by_team: dict[str, dict] = {}
+        for tid, ros in self.rosters.items():
+            by_team[tid] = {injuries.normalize_name(v["name"]): pid for pid, v in ros.items() if v.get("name")}
+        everyone = {injuries.normalize_name(n): pid for pid, n in self.names.items() if n}
+        out, missed = [], 0
+        now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        for r in rows:
+            if r["date"] != day.isoformat():
+                continue
+            key = injuries.normalize_name(r["name"])
+            tid = self.abbr_id.get(r["team"])
+            pid = by_team.get(tid, {}).get(key) or everyone.get(key)
+            if not pid:
+                missed += 1
+                continue
+            out.append({"captured_at": now, "player_id": pid, "name": r["name"], "team_id": tid, "status": r["status"],
+                        "designation": r["status"], "prob": config.STATUS_PROB.get(r["status"], 1.0),
+                        "comment": f"Official report: {r['status']} ({r['reason'] or 'no reason listed'})",
+                        "comment_date": day.isoformat(), "source": "nba"})
+        if out:
+            self.injury_source = f"NBA official report ({label}) + ESPN"
+        if missed:
+            self.log(f"  official report: {missed} players not matched to a roster (left to ESPN)")
+        return out
 
     def refresh_news(self, day: date | None = None, log_snapshots: bool = True):
         """Pull the scoreboard (games + odds) and injury news for self.day, or for another day."""
@@ -71,6 +109,9 @@ class Slate:
                     e["odds"] = {k: (None if pd.isna(row[k]) else row[k]) for k in
                                  ("provider", "spread", "total", "spread_open", "total_open", "ml_home", "ml_away")}
         self.events = events
+        for e in events:
+            self.sched_events[e["game_id"]] = {k: e[k] for k in ("game_id", "date_utc", "game_date", "home_abbr",
+                                                                  "away_abbr", "neutral")}
         self.inj = {}
         if self.live:
             try:
@@ -78,9 +119,10 @@ class Slate:
             except Exception as e:
                 self.log(f"  injury feed unavailable ({e}); continuing without it")
                 rows = []
+            rows += self._official_rows(self.day)          # official designations beat ESPN's
             name_to_id = {injuries.normalize_name(n): pid for pid, n in self.names.items() if n}
             rows += injuries.load_overrides(name_to_id, self.day)
-            for row in rows:                      # overrides come last and win
+            for row in rows:                      # later sources win: ESPN < official report < your overrides
                 self.inj[row["player_id"]] = row
             if not log_snapshots:
                 return
@@ -108,23 +150,37 @@ class Slate:
         else:   # past date / roster fetch failed: anyone who played in the team's last 5 games
             b = self.box[self.box.game_id.isin(recent[:5]) & (self.box.team_id == tid) & (self.box["min"] > 0)]
             cand = b.player_id.unique().tolist()
-        players, base, lost = {}, {}, {}
+        players, base, lost, flags = {}, {}, {}, {}
         for pid in cand:
             b, n = self.mb.baseline(pid, tid, before_utc, recent)
             if n == 0 and pid not in self.r.players.index:
                 b = 2.0                          # unknown call-up: deep bench
             players[pid] = self._prob(pid, tid, before_utc)
-            base[pid] = b
             lost[pid] = b * self.mb.recent_share(pid, tid, recent)
-        return TeamInput(team_id=tid, players=players, baselines=base, lost=lost,
+            f, note = self.mb.return_factor(pid, tid, recent)
+            row = self.inj.get(pid) or {}
+            if config.USE_RETURN_CAPS and RESTRICTION_RE.search(row.get("comment") or ""):
+                if config.MINUTES_RESTRICTION_FACTOR < f:
+                    f, note = config.MINUTES_RESTRICTION_FACTOR, f"minutes restriction (usual minutes x{config.MINUTES_RESTRICTION_FACTOR:.2f})"
+            base[pid] = b * f
+            if note:
+                flags[pid] = note
+        return TeamInput(team_id=tid, players=players, baselines=base, lost=lost, flags=flags,
                          positions={p: self.pos.get(p) for p in cand}, names=self.names)
+
+    def contexts(self) -> dict:
+        upcoming = pd.DataFrame(list(self.sched_events.values()))
+        hist = self.games_hist[["game_id", "date_utc", "game_date", "home_abbr", "away_abbr", "neutral"]]
+        return schedule.contexts(pd.concat([hist, upcoming], ignore_index=True) if len(upcoming) else hist)
 
     def predict(self) -> list[dict]:
         out = []
+        ctxs = self.contexts() if config.USE_SCHEDULE_FEATURES else {}
         for e in self.events:
             home, away = self.team(e["home_id"], e["date_utc"]), self.team(e["away_id"], e["date_utc"])
             ph, pa = self.paces.get(e["home_id"], self.league_pace), self.paces.get(e["away_id"], self.league_pace)
-            p = predict_game(self.r, home, away, ph, pa, self.league_pace, bool(e["neutral"]))
+            ctx = ctxs.get(e["game_id"])
+            p = predict_game(self.r, home, away, ph, pa, self.league_pace, bool(e["neutral"]), ctx=ctx)
             odds = e.get("odds") or {}
             mkt_margin = -odds["spread"] if odds.get("spread") is not None else None
             news = []
@@ -154,6 +210,7 @@ class Slate:
                         "edge_spread": None if mkt_margin is None else p["margin"] - mkt_margin,
                         "edge_total": None if odds.get("total") is None else p["total"] - odds["total"],
                         "news": news, "minutes": p["exp_minutes"],
+                        "ctx": ctx.as_dict() if ctx else None, "sched_pts": p.get("sched_pts", 0.0),
                         "home_players": home, "away_players": away})
         return out
 

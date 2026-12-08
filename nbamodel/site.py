@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 
 import pandas as pd
 
-from . import config, data, history, store
+from . import config, data, history, schedule, store
 from .model import team_strength
 from .predict import TEAM_NAMES, Slate
 
@@ -45,7 +45,7 @@ def _team_payload(slate: Slate, tid: str, abbr: str, now_utc: str, records: dict
                        "O": round(o, 3), "D": round(d, 3), "b": round(t.baselines.get(pid, 0), 2),
                        "l": round(t.lost.get(pid, 0), 2), "p": round(prob, 3),
                        "st": inj.get("designation") or inj.get("status") or "",
-                       "note": (inj.get("comment") or "")[:180]})
+                       "note": (inj.get("comment") or "")[:180], "ret": t.flags.get(pid, "")})
     healthy = set(t.players)
     likely = {p for p, pr in t.players.items() if pr >= 0.5}
     o1, d1, _ = team_strength(r, t, healthy)
@@ -59,7 +59,8 @@ def _minutes_list(team, mins: dict, r) -> list:
     out = []
     for pid, m in sorted(mins.items(), key=lambda kv: -kv[1])[:10]:
         o, d = r.get(pid)
-        out.append([team.names.get(pid, pid), round(m, 1), round(o, 2), round(d, 2), round(team.players.get(pid, 1), 2)])
+        out.append([team.names.get(pid, pid), round(m, 1), round(o, 2), round(d, 2), round(team.players.get(pid, 1), 2),
+                    team.flags.get(pid, "")])
     return out
 
 
@@ -102,6 +103,7 @@ def build(days: int = 7, slate: Slate | None = None, log=print) -> Path:
                          for n in g["news"]],
                 "min": {"a": _minutes_list(g["away_players"], g["minutes"]["away"], slate.r),
                         "h": _minutes_list(g["home_players"], g["minutes"]["home"], slate.r)},
+                "ctx": g.get("ctx"), "sched": round(g.get("sched_pts") or 0.0, 2),
             })
     slate.refresh_news(today, log_snapshots=False)   # leave the slate on today for watch mode
 
@@ -139,6 +141,9 @@ def build(days: int = 7, slate: Slate | None = None, log=print) -> Path:
         "cap": config.MINUTES_CAP, "edge_spread": config.EDGE_FLAG_POINTS, "edge_ml": 0.03,
         "provider": provider or "DraftKings",
         "tz": config.DISPLAY_TZ,
+        "feat": {k: round(v, 4) for k, v in (slate.r.feat or {}).items()} if config.USE_SCHEDULE_FEATURES else {},
+        "arenas": schedule.ARENAS, "alt_teams": sorted(config.ALTITUDE_TEAMS),
+        "injuries": slate.injury_source, "version": config.MODEL_VERSION,
     }
     payload = {"meta": meta, "games": games, "upcoming": upcoming, "teams": teams, "players": players}
     SITE_DIR.mkdir(parents=True, exist_ok=True)

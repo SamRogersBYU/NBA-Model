@@ -31,6 +31,7 @@ class Ratings:
     home: float                      # home edge in points per 100 (split +h/2 / -h/2)
     as_of: str
     params: dict = field(default_factory=dict)
+    feat: dict = field(default_factory=dict)  # schedule effects, points per 100 (see SCHED_COLS)
 
     def get(self, pid: str) -> tuple[float, float]:
         if pid in self.players.index:
@@ -39,12 +40,33 @@ class Ratings:
         return config.REPLACEMENT_O, config.REPLACEMENT_D
 
 
+SCHED_COLS = ["off_b2b", "def_b2b", "off_rest2", "def_rest2", "off_trav", "def_trav", "alt"]
+
+
 def load_all() -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Load stints and box scores once (backtests reuse them for every date)."""
-    st = store.read("""SELECT s.game_id, s.home_players, s.away_players, s.home_pts, s.away_pts,
-                              s.home_poss, s.away_poss, s.start_sec, s.end_sec, g.game_date, g.neutral
-                       FROM stints s JOIN games g USING(game_id) WHERE s.valid = 1""")
+    """Load stints and box scores once (backtests reuse them for every date).
+
+    Each stint also gets a garbage-time flag and its game's schedule context."""
+    from . import schedule
+    st = store.read("""SELECT s.rowid AS rid, s.game_id, s.period, s.home_players, s.away_players, s.home_pts,
+                              s.away_pts, s.home_poss, s.away_poss, s.start_sec, s.end_sec, s.valid,
+                              g.game_date, g.neutral
+                       FROM stints s JOIN games g USING(game_id)""")
     box = store.read("""SELECT b.*, g.game_date, g.date_utc FROM box b JOIN games g USING(game_id)""")
+    st = st.sort_values(["game_id", "start_sec", "rid"])
+    lead = (st.groupby("game_id").home_pts.cumsum() - st.home_pts) - (st.groupby("game_id").away_pts.cumsum() - st.away_pts)
+    rem = 2880 - st.start_sec
+    big = (((rem <= 720) & (rem > 540) & (lead.abs() >= 25)) | ((rem <= 540) & (rem > 360) & (lead.abs() >= 20))
+           | ((rem <= 360) & (lead.abs() >= 10))) & (st.period == 4)
+    starters = box[box.starter == 1].groupby("game_id").player_id.agg(set).to_dict()
+    on = [sum(p in starters.get(g, ()) for p in (h + "," + a).split(","))
+          for g, h, a in zip(st.game_id, st.home_players, st.away_players)]
+    st["garbage"] = (big & (np.array(on) <= 2)).astype(int)
+    st = st[st.valid == 1].drop(columns=["rid", "valid"])
+
+    games = store.read("SELECT game_id, date_utc, game_date, home_abbr, away_abbr, neutral FROM games")
+    ctx = pd.DataFrame([{"game_id": k, **v.as_dict()} for k, v in schedule.contexts(games).items()])
+    st = st.merge(ctx, on="game_id", how="left").fillna({c: 0.0 for c in ctx.columns if c != "game_id"})
     return st, box
 
 
@@ -81,20 +103,37 @@ def fit(st: pd.DataFrame, box: pd.DataFrame, as_of: str, lam: float | None = Non
     pts = np.concatenate([st.home_pts.to_numpy(), st.away_pts.to_numpy()]).astype(float)
     neutral = st.neutral.to_numpy() == 1
     homecol = np.concatenate([np.where(neutral, 0.0, 0.5), np.where(neutral, 0.0, -0.5)])
-    w = np.concatenate([wg, wg]) * poss
-    keep = poss > 0
-    off, de, poss, pts, homecol, w = off[keep], de[keep], poss[keep], pts[keep], homecol[keep], w[keep]
+    gw = np.ones(len(st))
+    if config.USE_GARBAGE_FILTER and "garbage" in st:
+        gw = np.where(st.garbage.to_numpy() == 1, config.GARBAGE_WEIGHT, 1.0)
+    w = np.concatenate([wg * gw, wg * gw]) * poss
+    # schedule context: rows 0..n-1 are the home team on offense, n..2n-1 the away team on offense
+    F = np.zeros((2 * len(st), len(SCHED_COLS)))
+    if config.USE_SCHEDULE_FEATURES and "b2b_h" in st:
+        c = {k: st[k].to_numpy(dtype=float) for k in ("b2b_h", "b2b_a", "rest2_h", "rest2_a", "trav_h", "trav_a", "alt")}
+        F[:, 0] = np.r_[c["b2b_h"], c["b2b_a"]]
+        F[:, 1] = np.r_[c["b2b_a"], c["b2b_h"]]
+        F[:, 2] = np.r_[c["rest2_h"], c["rest2_a"]]
+        F[:, 3] = np.r_[c["rest2_a"], c["rest2_h"]]
+        F[:, 4] = np.r_[c["trav_h"], c["trav_a"]]
+        F[:, 5] = np.r_[c["trav_a"], c["trav_h"]]
+        F[:, 6] = np.r_[0.5 * c["alt"], -0.5 * c["alt"]]
+    keep = (poss > 0) & (w > 0)
+    off, de, poss, pts, homecol, w, F = off[keep], de[keep], poss[keep], pts[keep], homecol[keep], w[keep], F[keep]
     y = 100 * pts / poss
     m = len(y)
+    nf = len(SCHED_COLS)
 
     rows = np.repeat(np.arange(m), 5)
     Xo = sparse.csr_matrix((np.ones(5 * m), (rows, off.ravel())), shape=(m, P))
     Xd = sparse.csr_matrix((-np.ones(5 * m), (rows, de.ravel())), shape=(m, P))
-    X = sparse.hstack([Xo, Xd, sparse.csr_matrix(homecol[:, None]), sparse.csr_matrix(np.ones((m, 1)))]).tocsr()
-    pen = np.r_[np.full(2 * P, lam), 1e-6, 1e-6]
+    X = sparse.hstack([Xo, Xd, sparse.csr_matrix(F), sparse.csr_matrix(homecol[:, None]),
+                       sparse.csr_matrix(np.ones((m, 1)))]).tocsr()
+    pen = np.r_[np.full(2 * P, lam), np.full(nf, config.SCHEDULE_LAMBDA), 1e-6, 1e-6]
+    iF, iH, iC = 2 * P, 2 * P + nf, 2 * P + nf + 1
 
     # ---- pass 1: shrink toward zero (target for the box-score prior)
-    b0, diag = _solve(X, y, w, pen, np.zeros(2 * P + 2))
+    b0, diag = _solve(X, y, w, pen, np.zeros(2 * P + nf + 2))
     poss_off, poss_def = diag[:P], diag[P:2 * P]           # decayed possessions on the floor
     on_poss = (poss_off + poss_def) / 2
 
@@ -110,13 +149,14 @@ def fit(st: pd.DataFrame, box: pd.DataFrame, as_of: str, lam: float | None = Non
     mu_D = shrink * prior_D + (1 - shrink) * config.REPLACEMENT_D
 
     # ---- pass 2: shrink toward the prior
-    b, _ = _solve(X, y, w, pen, np.r_[mu_O, mu_D, 0.0, 0.0])
+    b, _ = _solve(X, y, w, pen, np.r_[mu_O, mu_D, np.zeros(nf), 0.0, 0.0])
     O, D = b[:P], b[P:2 * P]
-    home, intercept = b[2 * P], b[2 * P + 1]
+    feat = {k: float(v) for k, v in zip(SCHED_COLS, b[iF:iF + nf])}
+    home, intercept = b[iH], b[iC]
 
     # Scoring-level drift: shrinkage and older seasons can leave the overall level stale.
     # Re-center on the last ~3 weeks of actual efficiency (cancels out of margins, fixes totals).
-    days = np.concatenate([(asof - pd.to_datetime(st.game_date)).dt.days.to_numpy()] * 2)[keep]
+    days = np.concatenate([(asof - pd.to_datetime(st.game_date)).dt.days.to_numpy()] * 2)[keep]   # same row order
     recent = days <= config.LEVEL_WINDOW_DAYS
     if recent.sum() > 500:
         resid = y[recent] - X[recent] @ b
@@ -130,7 +170,7 @@ def fit(st: pd.DataFrame, box: pd.DataFrame, as_of: str, lam: float | None = Non
                        "poss": on_poss}, index=pd.Index(pids, name="player_id"))
     df = df.join(latest).join(played)
     return Ratings(players=df, intercept=float(intercept), home=float(home), as_of=as_of,
-                   params={"lambda": lam, "half_life": half_life, "rows": int(m)})
+                   params={"lambda": lam, "half_life": half_life, "rows": int(m)}, feat=feat)
 
 
 def _box_prior(rates, on_poss, rapm_O, rapm_D):

@@ -66,6 +66,35 @@ class MinutesBook:
         avail = set(rows[(rows.team_id == team_id) & rows.available].game_id)
         return sum(g in avail for g in last) / len(last)
 
+    def return_factor(self, pid: str, team_id: str, team_recent: list[str]) -> tuple[float, str]:
+        """Minutes multiplier for a player in his first three games back from 2+ missed games, plus a note.
+        team_recent is the team's games before tonight, most recent first."""
+        rows = self.by_player.get(pid)
+        if not config.USE_RETURN_CAPS or rows is None or not team_recent:
+            return 1.0, ""
+        mine = rows[rows.team_id == team_id]
+        played = set(mine[mine["min"] > 0].game_id)
+        avail = set(mine[mine.available].game_id)
+        i = back = 0
+        while i < len(team_recent) and team_recent[i] in played:
+            back += 1
+            i += 1
+        missed = 0
+        while i < len(team_recent) and team_recent[i] not in avail:
+            missed += 1
+            i += 1
+        if i >= len(team_recent):          # gap runs past the lookback: long absence, or new to the team
+            older = mine[~mine.game_id.isin(team_recent) & (mine["min"] > 0)]
+            if older.empty:
+                return 1.0, ""
+        if back >= 3 or missed < 2:
+            return 1.0, ""
+        key = max(k for k in config.RETURN_MINUTES if k <= missed)
+        f = config.RETURN_MINUTES[key][back]
+        nth = ("1st", "2nd", "3rd")[back]
+        more = "+" if i >= len(team_recent) else ""
+        return f, f"{nth} game back after {missed}{more} missed (usual minutes x{f:.2f})"
+
     def rotation(self, team_id: str, before_utc: str) -> list[str]:
         """Players who suited up for the team recently (fallback when no live roster)."""
         recent = self.recent_team_games(team_id, before_utc, config.ROTATION_LOOKBACK_GAMES)

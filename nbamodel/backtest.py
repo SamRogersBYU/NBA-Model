@@ -8,7 +8,7 @@ mode="naive": ignore injury news; assume everyone from the recent rotation is av
 import numpy as np
 import pandas as pd
 
-from . import config, ratings, store
+from . import config, ratings, schedule, store
 from .minutes import MinutesBook
 from .model import PaceBook, TeamInput, predict_game
 
@@ -22,6 +22,7 @@ class Context:
         self.lines = store.read("SELECT * FROM lines")
         self.mb = MinutesBook(self.box)
         self.pb = PaceBook(self.st, self.games)
+        self.ctx = schedule.contexts(self.games)
 
 
 def team_input(ctx: Context, game, tid: str, mode: str) -> TeamInput:
@@ -33,9 +34,15 @@ def team_input(ctx: Context, game, tid: str, mode: str) -> TeamInput:
         last5 = recent[:5]
         b = ctx.box[ctx.box.game_id.isin(last5) & (ctx.box.team_id == tid) & (ctx.box["min"] > 0)]
         cand = b.player_id.unique().tolist()
-    return TeamInput(team_id=tid, players={p: 1.0 for p in cand},
-                     baselines={p: ctx.mb.baseline(p, tid, game.date_utc, recent)[0] for p in cand},
-                     positions={p: ctx.mb.pos.get(p) for p in cand})
+    base, flags = {}, {}
+    for p in cand:
+        b = ctx.mb.baseline(p, tid, game.date_utc, recent)[0]
+        f, note = ctx.mb.return_factor(p, tid, recent)
+        base[p] = b * f
+        if note:
+            flags[p] = note
+    return TeamInput(team_id=tid, players={p: 1.0 for p in cand}, baselines=base,
+                     positions={p: ctx.mb.pos.get(p) for p in cand}, flags=flags)
 
 
 def run(start: str, end: str, mode: str = "known", lam=None, half_life=None, every: int = 1,
@@ -53,7 +60,7 @@ def run(start: str, end: str, mode: str = "known", lam=None, half_life=None, eve
             if not home.players or not away.players:
                 continue
             p = predict_game(r, home, away, paces.get(game.home_id, league), paces.get(game.away_id, league),
-                             league, bool(game.neutral))
+                             league, bool(game.neutral), ctx=ctx.ctx.get(game.game_id))
             rows.append({"game_id": game.game_id, "game_date": d, "matchup": f"{game.away_abbr}@{game.home_abbr}",
                          "model_margin": p["margin"], "model_total": p["total"], "home_win_prob": p["home_win_prob"],
                          "actual_margin": game.home_pts - game.away_pts, "actual_total": game.home_pts + game.away_pts})

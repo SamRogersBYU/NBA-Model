@@ -33,6 +33,30 @@ REPLACEMENT_D = -0.4
 SPM_ALPHA = 2.0            # ridge penalty for the box-score prior regression (on standardized stats)
 LEVEL_WINDOW_DAYS = 21     # re-center league scoring level on this many recent days
 
+# ---- Garbage time (ignored when rating players) ----
+# 4th quarter only: lead >= 25 with 12-9 min left, >= 20 with 9-6 min, >= 10 inside 6 min,
+# and two or fewer starters on the floor between both teams.
+USE_GARBAGE_FILTER = False
+GARBAGE_WEIGHT = 0.0       # 0 = drop those stretches entirely
+
+# ---- Schedule effects (fit inside the ratings regression) ----
+USE_SCHEDULE_FEATURES = True
+SCHEDULE_LAMBDA = 2000     # light shrinkage on rest/travel/altitude effects
+ALTITUDE_TEAMS = {"DEN", "UTAH"}
+
+# ---- Minutes for players coming back from an absence ----
+# Share of usual minutes in games 1, 2, 3 after missing N straight games (measured 2024-25 to 2026-27).
+USE_RETURN_CAPS = True
+RETURN_MINUTES = {2: (0.91, 0.97, 0.97), 3: (0.83, 0.93, 0.95), 6: (0.79, 0.83, 0.91),
+                  11: (0.73, 0.84, 0.88), 21: (0.73, 0.76, 0.83)}
+MINUTES_RESTRICTION_FACTOR = 0.70   # injury note mentions a minutes restriction
+
+# ---- Official NBA injury report (falls back to ESPN when unreachable) ----
+USE_NBA_REPORT = True
+NBA_REPORT_URL = "https://ak-static.cms.nba.com/referee/injury/Injury-Report_{date}_{hh}_{mm}{ampm}.pdf"
+
+MODEL_VERSION = "2026.12.07-c"   # bump to recompute the season record with a changed model
+
 # ---- Minutes projection ----
 MINUTES_HALF_LIFE_GAMES = 6   # recent games matter most
 MINUTES_LOOKBACK_GAMES = 20

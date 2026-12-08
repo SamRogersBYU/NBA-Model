@@ -8,19 +8,27 @@ Backfilled rows are computed once and stored, so daily runs only add the newest 
 """
 import pandas as pd
 
-from . import ratings, store
+from . import config, ratings, store
 from .backtest import Context, team_input
 from .model import predict_game
 
 SCHEMA = """CREATE TABLE IF NOT EXISTS history (
     game_id TEXT PRIMARY KEY, game_date TEXT, model_margin REAL, model_total REAL,
-    home_win_prob REAL, created_at TEXT DEFAULT CURRENT_TIMESTAMP)"""
+    home_win_prob REAL, created_at TEXT DEFAULT CURRENT_TIMESTAMP, version TEXT)"""
+
+
+def _ensure(con):
+    con.execute(SCHEMA)
+    cols = {r[1] for r in con.execute("PRAGMA table_info(history)")}
+    if "version" not in cols:            # databases made before versioning
+        con.execute("ALTER TABLE history ADD COLUMN version TEXT")
 
 
 def update(season: int, log=print) -> int:
+    """Backfill any finished game without a prediction from the current model version."""
     with store.connect() as con:
-        con.execute(SCHEMA)
-        done = {r[0] for r in con.execute("SELECT game_id FROM history")}
+        _ensure(con)
+        done = {r[0] for r in con.execute("SELECT game_id FROM history WHERE version = ?", (config.MODEL_VERSION,))}
     games = store.read("SELECT * FROM games WHERE season = ? ORDER BY date_utc", (season,))
     todo = games[~games.game_id.isin(done)]
     if todo.empty:
@@ -33,7 +41,7 @@ def update(season: int, log=print) -> int:
         try:
             r = ratings.fit(ctx.st, ctx.box, d)
         except ValueError:      # nothing earlier to learn from (first day in the database)
-            rows += [(g.game_id, d, None, None, None) for g in todo[todo.game_date == d].itertuples()]
+            rows += [(g.game_id, d, None, None, None) for g in todo[todo.game_date == d].itertuples()]  # noqa
             continue
         paces, league = ctx.pb.get(d)
         for g in todo[todo.game_date == d].itertuples():
@@ -41,20 +49,20 @@ def update(season: int, log=print) -> int:
             if not home.players or not away.players:
                 continue
             p = predict_game(r, home, away, paces.get(g.home_id, league), paces.get(g.away_id, league),
-                             league, bool(g.neutral))
+                             league, bool(g.neutral), ctx=ctx.ctx.get(g.game_id))
             rows.append((g.game_id, d, round(p["margin"], 3), round(p["total"], 2), round(p["home_win_prob"], 4)))
         if i % 10 == 0:
             log(f"  {i}/{len(dates)} dates")
     with store.connect() as con:
-        con.executemany("INSERT OR REPLACE INTO history (game_id, game_date, model_margin, model_total, home_win_prob)"
-                        " VALUES (?,?,?,?,?)", rows)
+        con.executemany("INSERT OR REPLACE INTO history (game_id, game_date, model_margin, model_total, home_win_prob,"
+                        " version) VALUES (?,?,?,?,?,?)", [r + (config.MODEL_VERSION,) for r in rows])
     return len(rows)
 
 
 def season_games(season: int) -> pd.DataFrame:
     """Finished games with the prediction used for the record, the closing lines and the result."""
     with store.connect() as con:
-        con.execute(SCHEMA)
+        _ensure(con)
     g = store.read("""SELECT g.game_id, g.game_date, g.date_utc, g.home_abbr, g.away_abbr, g.home_pts, g.away_pts,
                              g.neutral, h.model_margin, h.model_total, h.home_win_prob,
                              l.spread, l.spread_open, l.total, l.ml_home, l.ml_away

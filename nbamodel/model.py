@@ -13,6 +13,7 @@ import pandas as pd
 from . import config
 from .minutes import project
 from .ratings import Ratings
+from .schedule import GameContext
 
 
 def norm_cdf(x: float) -> float:
@@ -46,10 +47,23 @@ class PaceBook:
 class TeamInput:
     team_id: str
     players: dict            # player_id -> probability of playing (0..1)
-    baselines: dict          # player_id -> baseline minutes
+    baselines: dict          # player_id -> baseline minutes (already capped for players just back from injury)
     positions: dict          # player_id -> position string
     names: dict = field(default_factory=dict)
     lost: dict = field(default_factory=dict)   # minutes freed if he sits (0 for long-term absences)
+    flags: dict = field(default_factory=dict)  # player_id -> note, e.g. "2nd game back after 8 missed"
+
+
+def schedule_adjust(r: Ratings, ctx: GameContext | None) -> tuple[float, float]:
+    """Points per 100 added to the home and away offense by rest, travel and altitude."""
+    if ctx is None or not r.feat:
+        return 0.0, 0.0
+    f = r.feat
+    h = (f["off_b2b"] * ctx.b2b_h + f["def_b2b"] * ctx.b2b_a + f["off_rest2"] * ctx.rest2_h
+         + f["def_rest2"] * ctx.rest2_a + f["off_trav"] * ctx.trav_h + f["def_trav"] * ctx.trav_a + 0.5 * f["alt"] * ctx.alt)
+    a = (f["off_b2b"] * ctx.b2b_a + f["def_b2b"] * ctx.b2b_h + f["off_rest2"] * ctx.rest2_a
+         + f["def_rest2"] * ctx.rest2_h + f["off_trav"] * ctx.trav_a + f["def_trav"] * ctx.trav_h - 0.5 * f["alt"] * ctx.alt)
+    return h, a
 
 
 def _scenarios(team: TeamInput):
@@ -85,18 +99,20 @@ def team_strength(r: Ratings, team: TeamInput, available: set) -> tuple[float, f
 
 
 def predict_game(r: Ratings, home: TeamInput, away: TeamInput, pace_h: float, pace_a: float,
-                 league_pace: float, neutral: bool = False, margin_sd: float | None = None) -> dict:
+                 league_pace: float, neutral: bool = False, margin_sd: float | None = None,
+                 ctx: GameContext | None = None) -> dict:
     sd = margin_sd or config.MARGIN_SD
     hc = 0.0 if neutral else r.home
     pace = pace_h * pace_a / league_pace
+    adj_h, adj_a = schedule_adjust(r, ctx)
     hs = [(p, *team_strength(r, home, a)) for p, a in _scenarios(home)]
     as_ = [(p, *team_strength(r, away, a)) for p, a in _scenarios(away)]
     margins, totals, probs = [], [], []
     for ph, oh, dh, _ in hs:
         for pa, oa, da, _ in as_:
             k = config.DISPERSION_SHRINK
-            ortg_h = r.intercept + k * (hc / 2 + oh - da)
-            ortg_a = r.intercept + k * (-hc / 2 + oa - dh)
+            ortg_h = r.intercept + k * (hc / 2 + oh - da + adj_h)
+            ortg_a = r.intercept + k * (-hc / 2 + oa - dh + adj_a)
             margins.append((ortg_h - ortg_a) * pace / 100)
             totals.append((ortg_h + ortg_a) * pace / 100)
             probs.append(ph * pa)
@@ -113,7 +129,7 @@ def predict_game(r: Ratings, home: TeamInput, away: TeamInput, pace_h: float, pa
         z = sum(p for p, *_ in scen)
         exp_min[side] = {k: v / z for k, v in tot.items()}
     return {"margin": float(probs @ margins), "total": float(probs @ totals), "home_win_prob": win,
-            "pace": pace, "margin_sd_scen": float(np.sqrt(probs @ (margins - probs @ margins) ** 2)),
+            "pace": pace, "sched_pts": config.DISPERSION_SHRINK * (adj_h - adj_a) * pace / 100, "margin_sd_scen": float(np.sqrt(probs @ (margins - probs @ margins) ** 2)),
             "exp_minutes": exp_min, "n_scenarios": len(margins)}
 
 
