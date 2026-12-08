@@ -19,8 +19,13 @@ CREATE TABLE IF NOT EXISTS box (
     ast REAL, stl REAL, blk REAL, tov REAL, pf REAL, pm REAL, PRIMARY KEY (game_id, player_id));
 CREATE TABLE IF NOT EXISTS stints (
     game_id TEXT, period INT, start_sec REAL, end_sec REAL, home_players TEXT, away_players TEXT,
-    home_pts INT, away_pts INT, home_poss REAL, away_poss REAL, valid INT);
+    home_pts INT, away_pts INT, home_poss REAL, away_poss REAL, valid INT, home_shots TEXT, away_shots TEXT);
 CREATE INDEX IF NOT EXISTS stints_game ON stints(game_id);
+CREATE TABLE IF NOT EXISTS shots (
+    game_id TEXT, player_id TEXT, rim_fga INT, rim_fgm INT, mid_fga INT, mid_fgm INT, ast2m INT, ast3m INT,
+    PRIMARY KEY (game_id, player_id));
+CREATE TABLE IF NOT EXISTS bio (player_id TEXT PRIMARY KEY, dob TEXT, height REAL, fetched_at TEXT);
+CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS lines (
     game_id TEXT PRIMARY KEY, provider TEXT, spread REAL, total REAL, spread_open REAL, total_open REAL,
     ml_home REAL, ml_away REAL);
@@ -45,6 +50,10 @@ def connect():
     con = sqlite3.connect(config.DB_PATH)
     try:
         con.executescript(SCHEMA)
+        cols = {r[1] for r in con.execute("PRAGMA table_info(stints)")}
+        for c in ("home_shots", "away_shots"):          # databases made before shot detail existed
+            if c not in cols:
+                con.execute(f"ALTER TABLE stints ADD COLUMN {c} TEXT")
         yield con
         con.commit()
     finally:
@@ -66,11 +75,22 @@ def save_game(con, parsed: dict):
     g.pop("completed", None)
     con.execute("DELETE FROM stints WHERE game_id=?", (gid,))
     con.execute("DELETE FROM box WHERE game_id=?", (gid,))
+    con.execute("DELETE FROM shots WHERE game_id=?", (gid,))
     _insert(con, "games", [g])
     _insert(con, "box", parsed["box"])
     _insert(con, "stints", parsed["stints"], replace=False)
+    _insert(con, "shots", parsed.get("shots") or [])
     if parsed.get("line"):
         _insert(con, "lines", [parsed["line"]])
+
+
+def get_meta(con, key: str, default=None):
+    r = con.execute("SELECT value FROM meta WHERE key=?", (key,)).fetchone()
+    return r[0] if r else default
+
+
+def set_meta(con, key: str, value):
+    con.execute("INSERT OR REPLACE INTO meta VALUES (?,?)", (key, str(value)))
 
 
 def stored_game_ids(con) -> set[str]:

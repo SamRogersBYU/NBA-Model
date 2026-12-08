@@ -4,6 +4,8 @@ and to DraftKings' closing line.
 mode="known": the players who actually suited up are treated as known (what a good injury feed
               gives you by tip-off); their minutes are still projected from earlier games.
 mode="naive": ignore injury news; assume everyone from the recent rotation is available.
+mode="perfect": like a perfect injury report: the recent rotation is listed, players who sat are
+              marked out and their minutes are handed to teammates (what the live model does).
 """
 import numpy as np
 import pandas as pd
@@ -27,6 +29,21 @@ class Context:
 
 def team_input(ctx: Context, game, tid: str, mode: str) -> TeamInput:
     recent = ctx.mb.recent_team_games(tid, game.date_utc, config.MINUTES_LOOKBACK_GAMES)
+    if mode == "perfect":
+        gb = ctx.box[(ctx.box.game_id == game.game_id) & (ctx.box.team_id == tid) & (ctx.box["min"] > 0)]
+        played = set(gb.player_id)
+        rot = ctx.box[ctx.box.game_id.isin(recent[:10]) & (ctx.box.team_id == tid) & (ctx.box["min"] > 0)]
+        cand = list(dict.fromkeys(rot.player_id.tolist() + gb.player_id.tolist()))
+        base, lost, flags = {}, {}, {}
+        for p in cand:
+            b = ctx.mb.baseline(p, tid, game.date_utc, recent)[0]
+            f, note = ctx.mb.return_factor(p, tid, recent)
+            base[p] = b * f
+            lost[p] = base[p] * ctx.mb.recent_share(p, tid, recent)
+            if note:
+                flags[p] = note
+        return TeamInput(team_id=tid, players={p: float(p in played) for p in cand}, baselines=base, lost=lost,
+                         positions={p: ctx.mb.pos.get(p) for p in cand}, flags=flags)
     if mode == "known":
         gb = ctx.box[(ctx.box.game_id == game.game_id) & (ctx.box.team_id == tid) & (ctx.box["min"] > 0)]
         cand = gb.player_id.tolist()

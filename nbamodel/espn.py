@@ -21,7 +21,7 @@ def _session() -> requests.Session:
 
 
 def get_json(path: str, params: dict | None = None, retries: int = 4, timeout: int = 25) -> dict:
-    url = f"{config.ESPN_BASE}/{path}"
+    url = path if path.startswith("http") else f"{config.ESPN_BASE}/{path}"
     last_err = None
     for attempt in range(retries):
         try:
@@ -53,3 +53,8 @@ def injuries() -> dict:
 
 def roster(team_id: str) -> dict:
     return get_json(f"teams/{team_id}/roster")
+
+
+def athlete(player_id: str) -> dict:
+    """Birth date and height (inches) live on ESPN's core API."""
+    return get_json(f"https://sports.core.api.espn.com/v2/sports/basketball/leagues/nba/athletes/{player_id}", retries=2)

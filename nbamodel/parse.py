@@ -163,9 +163,44 @@ def parse_summary(js: dict) -> dict:
     stints, diag = build_stints(js.get("plays") or [], box, home_id, away_id)
     for s in stints:
         s["game_id"] = game["game_id"]
+    shots = shot_profile(js.get("plays") or [], game["game_id"])
     game["periods"] = max([p["period"]["number"] for p in js.get("plays") or [{"period": {"number": 4}}]])
     game["stint_quality"] = diag.get("quality", 0.0)
-    return {"game": game, "box": box, "line": line, "stints": stints, "diag": diag}
+    return {"game": game, "box": box, "line": line, "stints": stints, "shots": shots, "diag": diag}
+
+
+RIM_WORDS = ("layup", "dunk", "tip", "alley oop", "putback", "finger roll")
+
+
+def is_rim(pl: dict) -> bool:
+    tt = pl["type"]["text"].lower()
+    if any(w in tt for w in RIM_WORDS):
+        return True
+    c = pl.get("coordinate") or {}
+    x, y = c.get("x"), c.get("y")
+    return x is not None and abs(x) < 1000 and ((x - 25) ** 2 + y ** 2) <= 9   # within 3 ft of the rim
+
+
+def shot_profile(plays: list, game_id: str) -> list[dict]:
+    """Per player: shots at the rim / other twos, and how many makes were assisted."""
+    acc = defaultdict(lambda: Counter())
+    for pl in plays:
+        pa = pl.get("pointsAttempted", 0)
+        if not pl.get("shootingPlay") or pa not in (2, 3):
+            continue
+        parts = _participants(pl)
+        if not parts:
+            continue
+        c, made = acc[parts[0]], bool(pl.get("scoringPlay"))
+        if pa == 2:
+            k = "rim" if is_rim(pl) else "mid"
+            c[k + "_fga"] += 1
+            c[k + "_fgm"] += made
+            c["ast2m"] += made and len(parts) >= 2
+        else:
+            c["ast3m"] += made and len(parts) >= 2
+    cols = ("rim_fga", "rim_fgm", "mid_fga", "mid_fgm", "ast2m", "ast3m")
+    return [{"game_id": game_id, "player_id": pid, **{k: int(c[k]) for k in cols}} for pid, c in acc.items()]
 
 
 # ----------------------------------------------------------------------------- stints
@@ -239,6 +274,11 @@ def _period_starters(per, pp, team_of, starters, prev_end, minutes, teams, diag)
     return on
 
 
+def _shots_str(sh: dict) -> str:
+    """'pid:3pa:3pm:fta:ftm;...' for every player who shot a three or a free throw in the stint."""
+    return ";".join(f"{p}:{a}:{b}:{c}:{d}" for p, (a, b, c, d) in sorted(sh.items()))
+
+
 def build_stints(plays: list, box: list, home_id: str, away_id: str):
     """Split a game into stretches where all 10 players on the floor stay the same.
 
@@ -266,7 +306,7 @@ def build_stints(plays: list, box: list, home_id: str, away_id: str):
 
     def new(cur, start, score):
         return {"start": start, "lineup": {t: set(cur[t]) for t in teams}, "score0": score,
-                "c": {t: Counter() for t in teams}}
+                "c": {t: Counter() for t in teams}, "sh": {t: defaultdict(lambda: [0, 0, 0, 0]) for t in teams}}
 
     def close(st, end, score):
         dur = end - st["start"]
@@ -287,6 +327,7 @@ def build_stints(plays: list, box: list, home_id: str, away_id: str):
             "home_pts": hp, "away_pts": ap,
             "home_poss": round(poss[home_id], 2), "away_poss": round(poss[away_id], 2),
             "valid": int(valid),
+            "home_shots": _shots_str(st["sh"][home_id]), "away_shots": _shots_str(st["sh"][away_id]),
         })
 
     for per in sorted(by_period):
@@ -325,6 +366,12 @@ def build_stints(plays: list, box: list, home_id: str, away_id: str):
             tid = (pl.get("team") or {}).get("id")
             if tid in st["c"]:
                 c = st["c"][tid]
+                parts = _participants(pl)
+                if parts and (_is_ft(tt) or (pl.get("shootingPlay") and pl.get("pointsAttempted") == 3)):
+                    rec = st["sh"][tid][parts[0]]
+                    j = 2 if _is_ft(tt) else 0
+                    rec[j] += 1
+                    rec[j + 1] += int(bool(pl.get("scoringPlay")))
                 if _is_ft(tt):
                     if "Technical" not in tt:
                         c["fta"] += 1

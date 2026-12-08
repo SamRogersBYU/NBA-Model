@@ -11,7 +11,7 @@ import numpy as np
 import pandas as pd
 
 from . import config
-from .minutes import project
+from .minutes import project, situational
 from .ratings import Ratings
 from .schedule import GameContext
 
@@ -86,10 +86,12 @@ def _scenarios(team: TeamInput):
             yield 1.0 / config.SCENARIO_SAMPLES, avail
 
 
-def team_strength(r: Ratings, team: TeamInput, available: set) -> tuple[float, float, dict]:
+def team_strength(r: Ratings, team: TeamInput, available: set, exp_margin: float = 0.0,
+                  b2b: bool = False) -> tuple[float, float, dict]:
     """Minutes-weighted sums of O and D ratings (each player's share = minutes / 48)."""
     mins = project({p: team.baselines.get(p, config.NEW_PLAYER_MINUTES) for p in team.players},
                    available, team.positions, lost=team.lost or None)
+    mins = situational(mins, exp_margin, b2b)
     o = d = 0.0
     for p, m in mins.items():
         po, pd_ = r.get(p)
@@ -105,19 +107,26 @@ def predict_game(r: Ratings, home: TeamInput, away: TeamInput, pace_h: float, pa
     hc = 0.0 if neutral else r.home
     pace = pace_h * pace_a / league_pace
     adj_h, adj_a = schedule_adjust(r, ctx)
-    hs = [(p, *team_strength(r, home, a)) for p, a in _scenarios(home)]
-    as_ = [(p, *team_strength(r, away, a)) for p, a in _scenarios(away)]
-    margins, totals, probs = [], [], []
-    for ph, oh, dh, _ in hs:
-        for pa, oa, da, _ in as_:
-            k = config.DISPERSION_SHRINK
-            ortg_h = r.intercept + k * (hc / 2 + oh - da + adj_h)
-            ortg_a = r.intercept + k * (-hc / 2 + oa - dh + adj_a)
-            margins.append((ortg_h - ortg_a) * pace / 100)
-            totals.append((ortg_h + ortg_a) * pace / 100)
-            probs.append(ph * pa)
-    margins, totals, probs = np.array(margins), np.array(totals), np.array(probs)
-    probs = probs / probs.sum()
+    b2b_h, b2b_a = (bool(ctx.b2b_h), bool(ctx.b2b_a)) if ctx is not None else (False, False)
+
+    def mix(expm):
+        hs = [(p, *team_strength(r, home, a, expm, b2b_h)) for p, a in _scenarios(home)]
+        as_ = [(p, *team_strength(r, away, a, expm, b2b_a)) for p, a in _scenarios(away)]
+        margins, totals, probs = [], [], []
+        for ph, oh, dh, _ in hs:
+            for pa, oa, da, _ in as_:
+                k = config.DISPERSION_SHRINK
+                ortg_h = r.intercept + k * (hc / 2 + oh - da + adj_h)
+                ortg_a = r.intercept + k * (-hc / 2 + oa - dh + adj_a)
+                margins.append((ortg_h - ortg_a) * pace / 100)
+                totals.append((ortg_h + ortg_a) * pace / 100)
+                probs.append(ph * pa)
+        margins, totals, probs = np.array(margins), np.array(totals), np.array(probs)
+        return hs, as_, margins, totals, probs / probs.sum()
+
+    hs, as_, margins, totals, probs = mix(0.0)
+    if config.USE_SITUATIONAL_MINUTES:      # second pass: minutes react to the expected margin
+        hs, as_, margins, totals, probs = mix(float(probs @ margins))
     win = float(sum(p * norm_cdf(m / sd) for p, m in zip(probs, margins)))
     # expected minutes (probability-weighted) for display
     exp_min = {}

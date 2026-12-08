@@ -212,7 +212,7 @@ label.inl{display:inline-flex;align-items:center;gap:8px;font-size:14px;color:va
         <div><span class="lbl muted" style="font-size:14px;margin-right:8px">Venue</span><div class="seg" id="venue"><button type="button" data-v="home" aria-pressed="true">Home court</button><button type="button" data-v="neutral" aria-pressed="false">Neutral floor</button></div></div>
         <div class="chk"><label for="b2bA"><input type="checkbox" id="b2bA"> Away team on a back-to-back</label><label for="b2bH"><input type="checkbox" id="b2bH"> Home team on a back-to-back</label></div>
         <div><button class="btn" id="labReset" type="button">Reset to injury report</button></div>
-        <p class="muted" style="font-size:13.5px;margin:0">Minutes follow the model: a sitting player's minutes go mostly to teammates at his position, then the rotation is scaled to 240.</p>
+        <p class="muted" style="font-size:13.5px;margin:0">Minutes follow the model: a sitting player's minutes go mostly to teammates at his position, starters play a little less in likely blowouts and on back-to-backs, and the rotation is scaled to 240.</p>
       </div>
       <div class="res" id="labRes" aria-live="polite"></div>
     </div>
@@ -264,7 +264,7 @@ label.inl{display:inline-flex;align-items:center;gap:8px;font-size:14px;color:va
 </style>
 <footer class="band foot">
   <div class="wrap cols">
-    <div><h3>How it works</h3><p>ESPN play-by-play is split into stretches with the same ten players on the floor, and a regression turns those into an offensive and defensive rating for every player, plus the cost of back-to-backs, rest and travel. Each night the model reads the NBA's official injury report, projects minutes (players just back from injury get fewer), hands missing players' minutes to teammates, weighs every injury scenario and compares the result with the market.</p></div>
+    <div><h3>How it works</h3><p>ESPN play-by-play is split into stretches with the same ten players on the floor, and a regression turns those into an offensive and defensive rating for every player, plus the cost of back-to-backs, rest and travel. Threes and free throws count at each shooter's usual percentage, so hot and cold shooting nights don't swing anyone's rating. Each night the model reads the NBA's official injury report, projects minutes (players just back from injury get fewer, starters sit more in likely blowouts and on back-to-backs), hands missing players' minutes to teammates, weighs every injury scenario and compares the result with the market.</p></div>
     <div><h3>The season record</h3><p>Every game gets one pre-game prediction. Games before the site went live are backfilled the honest way: ratings from earlier games only, using the players who actually suited up. Games marked <b>live</b> use the last prediction logged before tip-off. Spread bets are graded at −110 against the closing line; moneyline bets at the closing odds.</p></div>
     <div><h3>Updating</h3><p>Run <code>python nba.py run</code> to add new games and rebuild this page, or let the included GitHub workflow rebuild it every 30 minutes. Data: ESPN public API; lines from <span id="prov">DraftKings</span> via ESPN. For research, not betting advice.</p></div>
   </div>
@@ -281,7 +281,8 @@ if (!D) { $('#finding').textContent = 'No data yet'; $('#findingSub').textConten
 /*ENGINE-START*/
 const POS = {PG:1, G:1.2, SG:1.4, GF:1.6, SF:1.8, F:2, PF:2.3, FC:2.5, C:3};
 const posv = p => POS[String(p || 'F').toUpperCase()] ?? 2;
-const sim = (a, b) => Math.exp(-1.5 * Math.abs(posv(a) - posv(b)));
+const MOPT = {pos: 1.5, add: 3, sit: null};   // minutes settings, set from the data file in predict()
+const sim = (a, b) => Math.exp(-MOPT.pos * Math.abs(posv(a) - posv(b)));
 function erf(x){const s=Math.sign(x);x=Math.abs(x);const t=1/(1+0.3275911*x);const y=1-(((((1.061405429*t-1.453152027)*t)+1.421413741)*t-0.284496736)*t+0.254829592)*t*Math.exp(-x*x);return s*y;}
 const Phi = x => 0.5 * (1 + erf(x / Math.SQRT2));
 function waterfill(m, amount, w, cap){
@@ -304,7 +305,7 @@ function project(team, avail, cap, total){
   for (const q of team.roster){
     if (avail.has(q.id) || !(q.l > 0)) continue;
     const w = new Map();
-    for (const [pid, v] of m) w.set(pid, sim(team.byId.get(pid).pos, q.pos) * (v + 3) * Math.max(0, cap - v) / cap);
+    for (const [pid, v] of m) w.set(pid, sim(team.byId.get(pid).pos, q.pos) * (v + MOPT.add) * Math.max(0, cap - v) / cap);
     waterfill(m, q.l, w, cap);
   }
   let s = 0; for (const v of m.values()) s += v;
@@ -316,8 +317,19 @@ function project(team, avail, cap, total){
   }
   return m;
 }
-function strength(team, avail, cap){
-  const m = project(team, avail, cap); let o = 0, d = 0;
+function situational(m, expm, b2b){
+  const s = MOPT.sit; if (!s || !m.size) return m;
+  const [kb, st, kr, lo, wid] = s;
+  const k = kb * Math.max(0, Math.abs(expm) - st) / 10 + kr * (b2b ? 1 : 0);
+  if (k <= 0) return m;
+  const out = new Map(); let t = 0, s0 = 0;
+  for (const [id, v] of m){ const f = 1 - k * Math.min(1, Math.max(-1, (v - lo) / wid)); out.set(id, v * f); t += v * f; s0 += v; }
+  if (t <= 0) return m;
+  for (const [id, v] of out) out.set(id, v * s0 / t);
+  return out;
+}
+function strength(team, avail, cap, expm, b2b){
+  const m = situational(project(team, avail, cap), expm || 0, b2b); let o = 0, d = 0;
   for (const [pid, min] of m){ const p = team.byId.get(pid); o += min / 48 * p.O; d += min / 48 * p.D; }
   return {o, d, m};
 }
@@ -346,15 +358,24 @@ function schedAdj(M, c){
 function predict(M, home, away, probH, probA, neutral, ctx){
   const hc = neutral ? 0 : M.home, k = M.shrink, pace = home.pace * away.pace / M.league_pace;
   const [adjH, adjA] = schedAdj(M, ctx);
-  const hs = scenarios(home, probH).map(([p, av]) => [p, strength(home, av, M.cap)]);
-  const as = scenarios(away, probA).map(([p, av]) => [p, strength(away, av, M.cap)]);
-  let mg = 0, tt = 0, wp = 0, Z = 0;
-  for (const [p1, s1] of hs) for (const [p2, s2] of as){
-    const p = p1 * p2;
-    const oh = M.intercept + k * (hc / 2 + s1.o - s2.d + adjH), oa = M.intercept + k * (-hc / 2 + s2.o - s1.d + adjA);
-    const m = (oh - oa) * pace / 100;
-    mg += p * m; tt += p * (oh + oa) * pace / 100; wp += p * Phi(m / M.sd); Z += p;
-  }
+  MOPT.pos = M.mpos ?? 1.5; MOPT.add = M.madd ?? 3; MOPT.sit = M.sit || null;
+  const b2bH = !!(ctx && ctx.b2b_h), b2bA = !!(ctx && ctx.b2b_a);
+  const sh = scenarios(home, probH), sa = scenarios(away, probA);
+  const mix = expm => {
+    const hs = sh.map(([p, av]) => [p, strength(home, av, M.cap, expm, b2bH)]);
+    const as = sa.map(([p, av]) => [p, strength(away, av, M.cap, expm, b2bA)]);
+    let mg = 0, tt = 0, wp = 0, Z = 0;
+    for (const [p1, s1] of hs) for (const [p2, s2] of as){
+      const p = p1 * p2;
+      const oh = M.intercept + k * (hc / 2 + s1.o - s2.d + adjH), oa = M.intercept + k * (-hc / 2 + s2.o - s1.d + adjA);
+      const m = (oh - oa) * pace / 100;
+      mg += p * m; tt += p * (oh + oa) * pace / 100; wp += p * Phi(m / M.sd); Z += p;
+    }
+    return {hs, as, mg, tt, wp, Z};
+  };
+  let R = mix(0);
+  if (MOPT.sit) R = mix(R.mg / R.Z);      // second pass: minutes react to the expected margin
+  const {hs, as, mg, tt, wp, Z} = R;
   const expMin = list => { const t = new Map(); let z = 0; for (const [p, s] of list){ z += p; for (const [id, v] of s.m) t.set(id, (t.get(id) || 0) + p * v); } for (const [id, v] of t) t.set(id, v / z); return t; };
   return {margin: mg / Z, total: tt / Z, wp: wp / Z, pace, minH: expMin(hs), minA: expMin(as), sched: k * (adjH - adjA) * pace / 100};
 }

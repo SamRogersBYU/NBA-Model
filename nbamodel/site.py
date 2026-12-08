@@ -139,6 +139,9 @@ def build(days: int = 7, slate: Slate | None = None, log=print) -> Path:
         "intercept": round(slate.r.intercept, 4), "home": round(slate.r.home, 4),
         "shrink": config.DISPERSION_SHRINK, "sd": config.MARGIN_SD, "league_pace": round(slate.league_pace, 3),
         "cap": config.MINUTES_CAP, "edge_spread": config.EDGE_FLAG_POINTS, "edge_ml": 0.03,
+        "mpos": config.MINUTES_POS_STRENGTH, "madd": config.MINUTES_REDIST_ADD,
+        "sit": ([config.MINUTES_BLOWOUT_K, config.MINUTES_BLOWOUT_START, config.MINUTES_B2B_K, *config.MINUTES_TIER]
+                if config.USE_SITUATIONAL_MINUTES else None),
         "provider": provider or "DraftKings",
         "tz": config.DISPLAY_TZ,
         "feat": {k: round(v, 4) for k, v in (slate.r.feat or {}).items()} if config.USE_SCHEDULE_FEATURES else {},

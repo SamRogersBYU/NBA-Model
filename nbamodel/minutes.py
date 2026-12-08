@@ -14,7 +14,7 @@ def pos_value(pos) -> float:
 
 
 def pos_sim(a, b) -> float:
-    return math.exp(-1.5 * abs(pos_value(a) - pos_value(b)))
+    return math.exp(-config.MINUTES_POS_STRENGTH * abs(pos_value(a) - pos_value(b)))
 
 
 class MinutesBook:
@@ -135,7 +135,7 @@ def project(baselines: dict, available: set, positions: dict, total: float = 240
         gone = base if lost is None else lost.get(q, base)   # minutes his absence frees up tonight
         if gone <= 0:
             continue
-        wts = {p: pos_sim(positions.get(p), positions.get(q)) * (m[p] + 3.0) * max(0.0, cap - m[p]) / cap
+        wts = {p: pos_sim(positions.get(p), positions.get(q)) * (m[p] + config.MINUTES_REDIST_ADD) * max(0.0, cap - m[p]) / cap
                for p in m}
         _waterfill(m, gone, wts, cap)
     s = sum(m.values())
@@ -146,3 +146,18 @@ def project(baselines: dict, available: set, positions: dict, total: float = 240
         if left > 1e-6:   # tiny rotation: lift the cap rather than lose minutes
             _waterfill(m, left, {p: 1.0 for p in m}, 48.0)
     return m
+
+
+def situational(mins: dict, exp_margin: float = 0.0, b2b: bool = False) -> dict:
+    """Heavy-minute players play less in expected blowouts and on the second night of a back-to-back;
+    the bench picks up the difference (team total unchanged). Measured on 2025-26 minutes."""
+    if not config.USE_SITUATIONAL_MINUTES or not mins:
+        return mins
+    k = (config.MINUTES_BLOWOUT_K * max(0.0, abs(exp_margin) - config.MINUTES_BLOWOUT_START) / 10
+         + config.MINUTES_B2B_K * (1.0 if b2b else 0.0))
+    if k <= 0:
+        return mins
+    lo, wid = config.MINUTES_TIER
+    out = {p: m * (1 - k * min(1.0, max(-1.0, (m - lo) / wid))) for p, m in mins.items()}
+    t, s = sum(out.values()), sum(mins.values())
+    return {p: v * s / t for p, v in out.items()} if t > 0 else mins
