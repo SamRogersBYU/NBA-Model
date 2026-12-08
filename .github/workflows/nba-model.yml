@@ -1,0 +1,88 @@
+# Rebuilds the website on a schedule and publishes it with GitHub Pages (free for public repos).
+# One-time setup: repo Settings -> Pages -> "Build and deployment" -> Source: GitHub Actions.
+# Times are UTC:
+#   11:00          (4 AM Mountain)  add last night's games, refit, predict the week
+#   every 30 min 16:00-23:59  (9 AM-5 PM MT)  refresh injuries + odds
+#   every 15 min 00:00-03:59  (5-9 PM MT)     refresh around tip-offs
+name: nba-model
+
+on:
+  schedule:
+    - cron: "0 11 * * *"
+    - cron: "*/30 16-23 * * *"
+    - cron: "*/15 0-3 * * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: write    # only for the tiny daily keep-alive commit below
+  pages: write
+  id-token: write
+
+concurrency:
+  group: nba-model
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      NBA_SAVE_RAW: "0"
+      TZ: America/New_York   # the NBA's calendar day
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - name: Restore database
+        uses: actions/cache/restore@v4
+        with:
+          path: data/nba.db
+          key: nba-db-${{ github.run_id }}
+          restore-keys: nba-db-
+
+      - name: First run - download history
+        run: |
+          if [ ! -f data/nba.db ]; then python nba.py backfill; fi
+
+      - name: Update stats, predictions and website
+        run: python nba.py run
+
+      - name: Save database
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: data/nba.db
+          key: nba-db-${{ github.run_id }}
+
+      # GitHub pauses schedules in public repos after 60 days with no commits; one small commit a day prevents that
+      - name: Keep the schedule alive
+        if: github.event_name == 'schedule' && github.event.schedule == '0 11 * * *'
+        run: |
+          date -u +"%Y-%m-%dT%H:%MZ" > reports/last_run.txt
+          git config user.name "nba-model-bot"
+          git config user.email "nba-model-bot@users.noreply.github.com"
+          git add reports/last_run.txt
+          git commit -m "Daily run $(date -u +%F)" || true
+          git push || true
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
