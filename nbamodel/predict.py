@@ -100,9 +100,14 @@ class Slate:
             self.day = day
         events = [e for e in parse.parse_scoreboard(espn.scoreboard(self.day)) if parse.is_real_game(e)]
         missing = [e["game_id"] for e in events if not e.get("odds")]
-        if missing:   # finished games drop odds from the scoreboard: use the stored closing line
-            q = f"SELECT * FROM lines WHERE game_id IN ({','.join('?' * len(missing))})"
-            stored = store.read(q, tuple(missing)).set_index("game_id")
+        if missing:   # ESPN drops pregame odds at tip-off: use the stored closing line, else the last pregame snapshot
+            ph = ','.join('?' * len(missing))
+            stored = store.read(f"SELECT * FROM lines WHERE game_id IN ({ph})", tuple(missing)).set_index("game_id")
+            snaps = store.read(f"""SELECT * FROM line_snapshots WHERE game_id IN ({ph}) AND spread IS NOT NULL
+                                   ORDER BY captured_at""", tuple(missing))
+            if not snaps.empty:
+                last = snaps.groupby("game_id").tail(1).set_index("game_id")
+                stored = pd.concat([stored, last[~last.index.isin(stored.index)]])
             for e in events:
                 if not e.get("odds") and e["game_id"] in stored.index:
                     row = stored.loc[e["game_id"]]

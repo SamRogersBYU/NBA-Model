@@ -601,7 +601,7 @@ function renderLog(list){
   const body = list.slice(S.page * per, S.page * per + per).map(({g, gr}) => {
     const u = (gr.sp && gr.sp.bet ? gr.sp.u : 0) + (gr.ml && gr.ml.bet ? gr.ml.u : 0), any = (gr.sp && gr.sp.bet) || (gr.ml && gr.ml.bet);
     const pickTeam = g.wp >= 0.5 ? g.h : g.a, pickP = g.wp >= 0.5 ? g.wp : 1 - g.wp;
-    return `<tr>${td('Date', esc(shortDay(g.d)) + (g.src === 'live' ? '<span class="tag">live</span>' : ''))}
+    return `<tr>${td('Date', esc(shortDay(g.d)) + (g.src === 'live' ? '<span class="tag" title="This prediction was saved before tip-off">called pre-game</span>' : ''))}
       ${td('Final', `${esc(g.a)} ${g.as} @ ${esc(g.h)} ${g.hs}`)}
       ${td('Model', esc(favLine(g, g.mm)))}${td('Market', esc(mktFav(g)))}
       ${td('Spread bet', mark(gr.sp))}
