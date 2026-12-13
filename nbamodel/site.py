@@ -151,7 +151,7 @@ def build(days: int = 7, slate: Slate | None = None, log=print) -> Path:
         "tz": config.DISPLAY_TZ,
         "feat": {k: round(v, 4) for k, v in (slate.r.feat or {}).items()} if config.USE_SCHEDULE_FEATURES else {},
         "arenas": schedule.ARENAS, "alt_teams": sorted(config.ALTITUDE_TEAMS),
-        "injuries": slate.injury_source, "version": config.MODEL_VERSION,
+        "injuries": slate.injury_source, "version": config.MODEL_VERSION, "model_updated": config.MODEL_UPDATED,
     }
     payload = {"meta": meta, "games": games, "upcoming": upcoming, "teams": teams, "players": players}
     SITE_DIR.mkdir(parents=True, exist_ok=True)

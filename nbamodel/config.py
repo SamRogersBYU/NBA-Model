@@ -74,6 +74,7 @@ USE_NBA_REPORT = True
 NBA_REPORT_URL = "https://ak-static.cms.nba.com/referee/injury/Injury-Report_{date}_{hh}_{mm}{ampm}.pdf"
 
 MODEL_VERSION = "2026.12.08-a"   # bump to recompute the season record with a changed model
+MODEL_UPDATED = "2026-12-08"     # first game day the current model version called live (site chart switch)
 DB_VERSION = 2                   # bump when the parser gains fields: stored games get re-read once
 
 # ---- Minutes projection ----

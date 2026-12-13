@@ -93,7 +93,8 @@ svg text.end{fill:var(--ink);font-weight:600}
       <div>
         <div class="kpis" id="kpis"></div>
         <div class="card">
-          <div class="legend" id="legend"><span><i style="background:var(--s1)"></i>Spread bets</span><span><i style="background:var(--s2)"></i>Moneyline bets</span><span class="muted">Running total in units (1 unit per bet)</span></div>
+          <div class="legend" id="legend"><span><i style="background:var(--s1)"></i>Spread bets</span><span><i style="background:var(--s2)"></i>Moneyline bets</span><span class="muted">Running total in units (1 unit per bet)</span><div class="seg" id="chartRange" role="group" aria-label="Chart period" style="margin-left:auto"><button type="button" data-r="all" aria-pressed="true">Whole season</button><button type="button" data-r="since" aria-pressed="false" id="sinceBtn">Since last model update</button></div></div>
+          <p class="muted" id="sinceNote" style="font-size:13px;margin:6px 0 0" hidden></p>
           <div class="fig" id="fig"><svg id="chart" role="img" aria-label="Running units won or lost this season for spread and moneyline bets"></svg><div class="tip" id="tip" hidden></div></div>
         </div>
       </div>
@@ -517,11 +518,13 @@ function renderSeason(){
   drawChart(); renderGames();
 }
 
+let CHART = store.get('chartRange', 'all') === 'since' ? 'since' : 'all';
+const SINCE = M.model_updated || '';
 function series(){
-  const days = [...new Set(D.games.map(g => g.d))].sort();
+  const days = [...new Set(D.games.map(g => g.d))].sort().filter(d => CHART !== 'since' || !SINCE || d >= SINCE);
   const by = new Map(days.map(d => [d, {sp: 0, ml: 0, spw: 0, spl: 0, mlw: 0, mll: 0}]));
   for (const r of rows){
-    const a = by.get(r.g.d);
+    const a = by.get(r.g.d); if (!a) continue;
     if (r.gr.sp && r.gr.sp.bet){ a.sp += r.gr.sp.u; if (r.gr.sp.res === 'W') a.spw++; else if (r.gr.sp.res === 'L') a.spl++; }
     if (r.gr.ml && r.gr.ml.bet){ a.ml += r.gr.ml.u; if (r.gr.ml.res === 'W') a.mlw++; else a.mll++; }
   }
@@ -536,9 +539,18 @@ function niceTicks(lo, hi, n){
 }
 const svg = $('#chart'), tip = $('#tip');
 let pts = [];
+$('#chartRange').addEventListener('click', e => { const b = e.target.closest('button[data-r]'); if (b){ CHART = b.dataset.r; store.set('chartRange', CHART); drawChart(); } });
 function drawChart(){
   const W = svg.clientWidth, H = svg.clientHeight;
   pts = series();
+  document.querySelectorAll('#chartRange button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.r === CHART)));
+  if (SINCE) $('#sinceBtn').textContent = `Since model update (${shortDay(SINCE)})`;
+  const note = $('#sinceNote');
+  if (CHART === 'since' && pts.length){
+    const t = pts.reduce((a, p) => ({sw: a.sw + p.day.spw, sl: a.sl + p.day.spl, mw: a.mw + p.day.mlw, ml: a.ml + p.day.mll}), {sw: 0, sl: 0, mw: 0, ml: 0}), last = pts[pts.length - 1];
+    note.textContent = `Since ${dayTxt(SINCE)} (current model): spread ${t.sw}–${t.sl}, ${sgn(last.sp, 1)}u · moneyline ${t.mw}–${t.ml}, ${sgn(last.ml, 1)}u`;
+    note.hidden = false;
+  } else note.hidden = true;
   if (!W || !H || !pts.length){ svg.innerHTML = ''; return; }
   const narrow = W < 520, L = 44, R = narrow ? 14 : 118, T = 12, B = 28;
   const vals = pts.flatMap(p => [p.sp, p.ml]).concat([0]);
